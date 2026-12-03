@@ -15,7 +15,7 @@ from multidict import CIMultiDict, CIMultiDictProxy
 from yarl import URL
 
 from src.services import elevenlabs_voices as el
-from src.services.voices import get_tts_voices
+from src.services.voices import eleven_voices, get_tts_voices
 
 pytestmark = pytest.mark.anyio
 
@@ -129,7 +129,23 @@ class TestAccountVoices:
     async def test_a_paid_plan_also_lists_library_voices(self, monkeypatch):
         serve(monkeypatch, {"/voices": ACCOUNT, "/user/subscription": {"tier": "creator"}})
         voices = await el.account_voices()
-        assert {v.id for v in voices or []} == {"mine", "george", "carolina"}
+        assert {"mine", "george", "carolina"} <= {v.id for v in voices or []}
+
+    async def test_a_paid_plan_adds_elevens_voices_once_after_the_accounts(self, monkeypatch):
+        eleven = eleven_voices()
+        assert len(eleven) == 12
+        saved = raw(eleven[0].id, "Alex - saved", "professional", gender="male")
+        serve(
+            monkeypatch,
+            {"/voices": {"voices": [saved]}, "/user/subscription": {"tier": "creator"}},
+        )
+        ids = [v.id for v in await el.account_voices() or []]
+        assert ids == [v.id for v in eleven]
+
+    async def test_a_free_plan_gets_none_of_elevens_voices(self, monkeypatch):
+        serve(monkeypatch, {"/voices": ACCOUNT, "/user/subscription": {"tier": "free"}})
+        ids = {v.id for v in await el.account_voices() or []}
+        assert not ids & {v.id for v in eleven_voices()}
 
     async def test_an_unreadable_plan_counts_as_free(self, monkeypatch):
         serve(monkeypatch, {"/voices": ACCOUNT, "/user/subscription": http_error(401)})
