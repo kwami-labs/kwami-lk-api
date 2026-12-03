@@ -43,7 +43,7 @@ from src.core.errors import (
     NotFoundError,
     ServiceUnavailableError,
 )
-from src.services.voices import Voice
+from src.services.voices import Voice, eleven_voices
 
 logger = logging.getLogger("kwami-api.voices.elevenlabs")
 
@@ -138,6 +138,10 @@ async def _fetch(api_key: str) -> list[Voice]:
             voices.append(voice)
     # The account's own voices first, then by name.
     voices.sort(key=lambda v: (v.category != "Custom", v.name.lower()))
+    # A paid plan speaks library voices by id, saved in the account or not: Eleven's come too.
+    if tier and tier != "free":
+        have = {v.id for v in voices}
+        voices += [v for v in eleven_voices() if v.id not in have]
     return voices
 
 
