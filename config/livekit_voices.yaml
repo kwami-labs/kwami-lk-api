@@ -7558,6 +7558,105 @@ tts:
       description: "Relaxed, Neutral, Informative (american)"
       preview_url: "https://storage.googleapis.com/eleven-public-prod/premade/voices/SAz9YHcvj6GT2YYXdXww/e6c95f0b-2227-491a-b3d7-2249240decb7.mp3"
 
+    # Eleven: the native Castilian voices LEX (lexdictum.es) speaks with, from the
+    # Voice Library (checked 2026-12-03). A paid plan speaks them by id without saving
+    # them in the account, so the live list adds them too (src/services/elevenlabs_voices.py).
+    - id: "7ilYbYb99yBZGMUUKSaf"
+      name: "Alex"
+      category: "Eleven"
+      gender: male
+      language: es-ES
+      description: "Neutral, clear and calm (peninsular)"
+      preview_url: "https://storage.googleapis.com/eleven-public-prod/database/user/Qb19OyvHcRUcbBQGoxYEhoYKFmg1/voices/7ilYbYb99yBZGMUUKSaf/Kw9ZUUyoze8OyV2kmCPw.mp3"
+
+    - id: "ERYLdjEaddaiN9sDjaMX"
+      name: "Gabriela"
+      category: "Eleven"
+      gender: female
+      language: es-ES
+      description: "Bright and professional (peninsular)"
+      preview_url: "https://storage.googleapis.com/eleven-public-prod/database/workspace/dd3e2f14699d40cf888a8f5be82bfb60/voices/ERYLdjEaddaiN9sDjaMX/VJMv9U59EZtOqIFovh2j.mp3"
+
+    - id: "ZCh4e9eZSUf41K4cmCEL"
+      name: "Emilio"
+      category: "Eleven"
+      gender: male
+      language: es-ES
+      description: "Warm, firm and convincing (peninsular)"
+      preview_url: "https://api.us.elevenlabs.io/v1/voices/ZCh4e9eZSUf41K4cmCEL/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ1c2VyX2lkIjoiQTh4WUVteTlYd1Q1TllFalpEQkU0QmVYZGtiMiIsImZpbGVuYW1lIjoienVmVVpRUjBDTXVlMWJwUHFZSXYubXAzIiwidGltZXN0YW1wIjoxNzk2MzMxNjAwMDAwMDAwfQ%3D%3D"
+
+    - id: "KHCvMklQZZo0O30ERnVn"
+      name: "Sara"
+      category: "Eleven"
+      gender: female
+      language: es-ES
+      description: "Kind and full of nuance (peninsular)"
+      preview_url: "https://storage.googleapis.com/eleven-public-prod/database/user/8RYUsFHsalUXjwVG0LjhNwH1j022/voices/KHCvMklQZZo0O30ERnVn/MdsY0B910z3we0udGv3w.mp3"
+
+    - id: "5IDdqnXnlsZ1FCxoOFYg"
+      name: "Jesús"
+      category: "Eleven"
+      gender: male
+      language: es-ES
+      description: "Deep, firm and reassuring (peninsular)"
+      preview_url: "https://storage.googleapis.com/eleven-public-prod/database/workspace/00d8e876a5eb41adb99838328788d47e/voices/5IDdqnXnlsZ1FCxoOFYg/IgCPn6MKEvEWM8YAyyA1.mp3"
+
+    - id: "SDVJaMLoJa7wc3s2sn7d"
+      name: "Lydia"
+      category: "Eleven"
+      gender: female
+      language: es-ES
+      description: "Warm, energetic and confident (peninsular)"
+      preview_url: "https://storage.googleapis.com/eleven-public-prod/database/user/xfUAh4PHDnPEpIVBn9V1eSD7mkG3/voices/SDVJaMLoJa7wc3s2sn7d/1atwAszwKf5JQPc4uggT.mp3"
+
+    - id: "y6WtESLj18d0diFRruBs"
+      name: "David"
+      category: "Eleven"
+      gender: male
+      language: es-ES
+      description: "Young, clear, calm and elegant (peninsular)"
+      preview_url: "https://storage.googleapis.com/eleven-public-prod/database/user/8RYUsFHsalUXjwVG0LjhNwH1j022/voices/y6WtESLj18d0diFRruBs/kbnBDZknYZrJFS9NaH63.mp3"
+
+    - id: "1eHrpOW5l98cxiSRjbzJ"
+      name: "Raquel"
+      category: "Eleven"
+      gender: female
+      language: es-ES
+      description: "Young, bright and cheerful (peninsular)"
+      preview_url: "https://storage.googleapis.com/eleven-public-prod/database/user/yrpXax6FKwZveVMFcgOsJ03gxlr1/voices/1eHrpOW5l98cxiSRjbzJ/gCIet3OxcKuJhQlwkECR.mp3"
+
+    - id: "43h7ymOnaaYdWr3dRbsS"
+      name: "Jaime"
+      category: "Eleven"
+      gender: male
+      language: es-ES
+      description: "Confident, clear and warm (peninsular)"
+      preview_url: "https://api.us.elevenlabs.io/v1/voices/43h7ymOnaaYdWr3dRbsS/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiIxYWY4MzQ3M2JkMjQ0ZWE3YTI5NDhlOWZkOWExZmYyNSIsImZpbGVuYW1lIjoiUkEwTTVyWlNtMmx5SlkwSDFOMjEubXAzIiwidGltZXN0YW1wIjoxNzk2MzMxNjAwMDAwMDAwfQ%3D%3D"
+
+    - id: "RgXx32WYOGrd7gFNifSf"
+      name: "Eva"
+      category: "Eleven"
+      gender: female
+      language: es-ES
+      description: "Warm, soft and convincing (peninsular)"
+      preview_url: "https://api.us.elevenlabs.io/v1/voices/RgXx32WYOGrd7gFNifSf/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI1NWNjZmVlYTg5NDc0YmZiODgxNGNhYjM1NWEwYmRkMCIsImZpbGVuYW1lIjoiYU9zZFNYQ21pWHpVSFZNUmJPZ0gubXAzIiwidGltZXN0YW1wIjoxNzk2MzMxNjAwMDAwMDAwfQ%3D%3D"
+
+    - id: "5egO01tkUjEzu7xSSE8M"
+      name: "Carmelo"
+      category: "Eleven"
+      gender: male
+      language: es-ES
+      description: "Mature, deep and unhurried (peninsular)"
+      preview_url: "https://storage.googleapis.com/eleven-public-prod/database/user/0DpohMMjjdS9EL1e1JomEmnZraP2/voices/5egO01tkUjEzu7xSSE8M/uSWwZMtApWBuaSW2cKXR.mp3"
+
+    - id: "9oWKy782oltLmeuOUdq7"
+      name: "Alegría"
+      category: "Eleven"
+      gender: female
+      language: es-ES
+      description: "Older, diplomatic and confident (peninsular)"
+      preview_url: "https://api.us.elevenlabs.io/v1/voices/9oWKy782oltLmeuOUdq7/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiJlY2MzZjMxODRlMzY0NGZiYWUxZDI5YTIxY2U3ZTdkMyIsImZpbGVuYW1lIjoiYk4zSXdkTjh1aHpLZnh0UEFYSFoubXAzIiwidGltZXN0YW1wIjoxNzk2MzMxNjAwMDAwMDAwfQ%3D%3D"
+
   # ===========================================================================
   # Deepgram Aura Voices
   # ===========================================================================

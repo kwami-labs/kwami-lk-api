@@ -289,6 +289,11 @@ def get_tts_voices(elevenlabs: list[Voice] | None = None) -> dict[str, VoiceProv
     return providers
 
 
+def eleven_voices() -> list[Voice]:
+    """Eleven's voices: the Castilian library voices LEX speaks with (category "Eleven")."""
+    return [v for v in _get_yaml_voices("elevenlabs", "tts") if v.category == "Eleven"]
+
+
 def get_tts_voices_by_provider(
     provider: str, elevenlabs: list[Voice] | None = None
 ) -> VoiceProvider | None:
