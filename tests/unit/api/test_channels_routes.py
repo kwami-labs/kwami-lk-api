@@ -21,13 +21,6 @@ from tests.helpers import async_return
 
 pytestmark = pytest.mark.anyio
 
-# `channels.get_owned_kwami` raises a bare ValueError, so an ownership rejection
-# reaches the catch-all handler as a 500 rather than a 404. Routes that wrap it
-# in their own try/except (release) do return 404; the rest do not. The shared
-# client fixtures re-raise app exceptions, so these use a transport that lets the
-# handler produce its response instead.
-LEGACY_OWNERSHIP_STATUS = 500
-
 
 @pytest.fixture
 async def other_tenant_client_soft(app_instance, other_tenant, auth_registry):
@@ -265,7 +258,7 @@ class TestPurchase:
             "/channels/phone/purchase",
             json={"kwamiId": tenant.kwami_id, "phoneNumber": "+14155552671"},
         )
-        assert r.status_code == LEGACY_OWNERSHIP_STATUS
+        assert r.status_code == 404
         assert fake_supabase.db.rows("kwami_channels") == [], "nothing was provisioned"
 
 
