@@ -256,9 +256,13 @@ class TestUpdate:
         assert updated["instagram"] is None
         assert updated["tiktok"] is None
 
-    async def test_an_absent_whatsapp_address_is_cleared(self, tenant_client, tenant):
+    async def test_only_what_is_sent_changes(self, tenant_client, tenant):
+        """The app's form has no WhatsApp field, and saving it used to erase the address."""
         contact = await _create(tenant_client, tenant.kwami_id, whatsappAddress="+14155552671")
-        r = await tenant_client.patch(f"/contacts/{contact['id']}", json=_body(tenant.kwami_id))
+        url = f"/contacts/{contact['id']}"
+        r = await tenant_client.patch(url, json=_body(tenant.kwami_id))
+        assert r.json()["contact"]["whatsapp_address"] == "+14155552671"
+        r = await tenant_client.patch(url, json=_body(tenant.kwami_id, whatsappAddress=None))
         assert r.json()["contact"]["whatsapp_address"] is None
 
     async def test_an_unknown_contact_is_refused(self, tenant_client_soft, tenant):
