@@ -226,15 +226,7 @@ async def twilio_whatsapp_webhook(request: Request):
             return Response(build_message_ack_response(task_reply), media_type="application/xml")
 
     kwami = await get_owned_kwami(channel["user_id"], channel["kwami_id"])
-    if is_whatsapp:
-        ack_text = (
-            f"{kwami.get('name') or 'Kwami'} received your message. "
-            "WhatsApp is connected, and an automated reply pipeline can now be layered on top of this thread."
-        )
-    else:
-        ack_text = (
-            f"{kwami.get('name') or 'Kwami'} received your SMS. SMS is connected for this number."
-        )
+    ack_text = f"{kwami.get('name') or 'Kwami'} received your message."
     return Response(build_message_ack_response(ack_text), media_type="application/xml")
 
 

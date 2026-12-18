@@ -238,7 +238,7 @@ class TestWhatsappWebhook:
             },
         )
         assert r.status_code == 200
-        assert "received your SMS" in r.text
+        assert "received your message" in r.text
         assert len(fake_supabase.db.rows("kwami_message_events")) == 1
 
     async def test_a_whatsapp_message_gets_the_whatsapp_acknowledgement(
