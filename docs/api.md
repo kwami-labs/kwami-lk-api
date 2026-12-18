@@ -6,7 +6,7 @@ production): [Scalar](https://api.kwami.io/docs) at `/docs`, Swagger UI at `/swa
 the map: which prefix exists, who may call it, and what it is for.
 
 Base URL is the Cloudflare Worker (`https://api.kwami.io` in production,
-`https://dev.api.kwami.io` in development; `APP_PUBLIC_URL`). Local default is `http://127.0.0.1:8080`.
+`https://kwami-lk-api-dev.nexow.workers.dev` in development; `APP_PUBLIC_URL`). Local default is `http://127.0.0.1:8080`.
 
 ## Auth classes
 
