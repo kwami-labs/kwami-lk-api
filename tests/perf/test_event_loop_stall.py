@@ -30,7 +30,7 @@ pytestmark = [pytest.mark.anyio, pytest.mark.slow]
 
 # Long enough that serialisation is unmistakable against scheduling noise, short
 # enough that the test costs well under a second either way.
-DELAY_SECONDS = 0.05
+DELAY_SECONDS = 0.2
 CONCURRENCY = 10
 
 # A serialised run takes CONCURRENCY * DELAY; a concurrent one takes about DELAY.
