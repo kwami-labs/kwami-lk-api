@@ -693,7 +693,7 @@ def build_agent_bootstrap_payload(kwami_row: dict[str, Any]) -> dict[str, Any]:
                 },
                 "llm": {
                     "provider": ((voice_state.get("llm") or {}).get("provider") or "openai"),
-                    "model": ((voice_state.get("llm") or {}).get("model") or "gpt-4o-mini"),
+                    "model": ((voice_state.get("llm") or {}).get("model") or "gpt-6-luna"),
                     "temperature": ((voice_state.get("llm") or {}).get("temperature") or 0.7),
                     "maxTokens": ((voice_state.get("llm") or {}).get("maxTokens") or 1024),
                 },

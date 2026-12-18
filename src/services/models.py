@@ -7,6 +7,7 @@ Update this file when new models are added or capabilities change.
 Last updated: 2026-01-28
 """
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel
@@ -117,87 +118,15 @@ LLM_METADATA: dict[str, ModelMetadata] = {
     # -------------------------------------------------------------------------
     # OpenAI Models (Plugin)
     # -------------------------------------------------------------------------
-    "gpt-4o": ModelMetadata(
-        model_id="gpt-4o",
-        display_name="GPT-4o",
+    "gpt-6-luna": ModelMetadata(
+        model_id="gpt-6-luna",
+        display_name="GPT-6 Luna",
         provider="openai",
-        context_window=128000,
-        max_output=16384,
-        capabilities=["vision", "function_calling", "json_mode", "streaming"],
-        speed="fast",
-        tier="flagship",
-    ),
-    "gpt-4o-mini": ModelMetadata(
-        model_id="gpt-4o-mini",
-        display_name="GPT-4o Mini",
-        provider="openai",
-        context_window=128000,
-        max_output=16384,
+        context_window=1050000,
+        max_output=128000,
         capabilities=["vision", "function_calling", "json_mode", "streaming"],
         speed="fast",
         tier="budget",
-    ),
-    "gpt-4-turbo": ModelMetadata(
-        model_id="gpt-4-turbo",
-        display_name="GPT-4 Turbo",
-        provider="openai",
-        context_window=128000,
-        max_output=4096,
-        capabilities=["vision", "function_calling", "json_mode", "streaming"],
-        speed="standard",
-        tier="flagship",
-    ),
-    "gpt-4": ModelMetadata(
-        model_id="gpt-4",
-        display_name="GPT-4",
-        provider="openai",
-        context_window=8192,
-        max_output=4096,
-        capabilities=["function_calling", "streaming"],
-        speed="slow",
-        tier="standard",
-    ),
-    "gpt-3.5-turbo": ModelMetadata(
-        model_id="gpt-3.5-turbo",
-        display_name="GPT-3.5 Turbo",
-        provider="openai",
-        context_window=16385,
-        max_output=4096,
-        capabilities=["function_calling", "json_mode", "streaming"],
-        speed="fast",
-        tier="budget",
-    ),
-    "o1": ModelMetadata(
-        model_id="o1",
-        display_name="o1",
-        provider="openai",
-        context_window=200000,
-        max_output=100000,
-        capabilities=["vision", "function_calling", "streaming"],
-        speed="slow",
-        tier="flagship",
-        description="Advanced reasoning model",
-    ),
-    "o1-mini": ModelMetadata(
-        model_id="o1-mini",
-        display_name="o1 Mini",
-        provider="openai",
-        context_window=128000,
-        max_output=65536,
-        capabilities=["streaming"],
-        speed="standard",
-        tier="standard",
-        description="Fast reasoning model",
-    ),
-    "o1-preview": ModelMetadata(
-        model_id="o1-preview",
-        display_name="o1 Preview",
-        provider="openai",
-        context_window=128000,
-        max_output=32768,
-        capabilities=["streaming"],
-        speed="slow",
-        tier="flagship",
     ),
     # -------------------------------------------------------------------------
     # Google Models (Inference)
@@ -484,6 +413,106 @@ LLM_METADATA: dict[str, ModelMetadata] = {
 }
 
 
+#: Models their provider withdrew, or is about to (read on 2026-12-18). The installed
+#: LiveKit package still names them, so the panels offered engines that answer nothing.
+#: Base ids: a dated or "-latest" snapshot goes with its model. The agent maps a saved
+#: one to its successor (`RETIRED_MODELS` in agent/src/domain/models.py).
+#: ponytail: a list kept by hand. Drop an id once the package no longer names it.
+WITHDRAWN = frozenset(
+    [
+        "gpt-3.5-turbo",
+        "gpt-3.5-turbo-16k",
+        "gpt-4",
+        "gpt-4-32k",
+        "gpt-4-turbo",
+        "gpt-4-turbo-preview",
+        "gpt-4-0125-preview",
+        "gpt-4-1106-preview",
+        "gpt-4-vision-preview",
+        "gpt-4-1106-vision-preview",
+        "gpt-4.1",
+        "gpt-4.1-mini",
+        "gpt-4.1-nano",
+        "gpt-4o",
+        "gpt-4o-mini",
+        "gpt-5",
+        "gpt-5-mini",
+        "gpt-5-nano",
+        "gpt-5-chat",
+        "gpt-5.1-chat",
+        "o1",
+        "o1-mini",
+        "o1-preview",
+        "o3",
+        "o3-mini",
+        "o4-mini",
+        "gpt-realtime",
+        "gpt-realtime-2",
+        "gpt-realtime-mini",
+        "gpt-4o-realtime-preview",
+        "gpt-4o-mini-realtime-preview",
+        "whisper-1",
+        "gpt-4o-transcribe",
+        "gpt-4o-mini-transcribe",
+        "gpt-4o-transcribe-diarize",
+        "claude-3-haiku",
+        "claude-3-5-haiku",
+        "claude-3-sonnet",
+        "claude-3-5-sonnet",
+        "claude-3-7-sonnet",
+        "claude-sonnet-4",
+        "claude-sonnet-4-5",
+        "claude-3-opus",
+        "claude-opus-4",
+        "claude-opus-4-1",
+        "claude-opus-4-5",
+        "gemini-1.5-flash",
+        "gemini-1.5-flash-8b",
+        "gemini-1.5-pro",
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-001",
+        "gemini-2.0-flash-lite",
+        "gemini-2.0-flash-lite-preview-02-05",
+        "gemini-2.0-pro-exp-02-05",
+        "gemini-2.0-flash-exp",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-preview-04-17",
+        "gemini-2.5-flash-preview-05-20",
+        "gemini-2.5-pro-preview-05-06",
+        "gemini-3.5-flash",
+        "gemini-3-pro-preview",
+        "gemini-3.1-flash-tts-preview",
+        "deepseek-chat",
+        "deepseek-reasoner",
+        "llama-3.1-8b-instant",
+        "llama-3.3-70b-versatile",
+    ]
+)
+_SNAPSHOT = re.compile(r"-(\d{4}-\d{2}-\d{2}|\d{4}|\d{8}|latest)$")
+
+#: What the package does not name yet, first in its provider's list.
+NEWER: dict[tuple[str, str], tuple[str, ...]] = {
+    ("llm", "openai"): ("gpt-6-luna",),
+    ("llm", "google"): ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-pro-preview"),
+    ("llm", "deepseek"): ("deepseek-flash", "deepseek-v4-pro"),
+    ("llm", "groq"): ("openai/gpt-oss-120b", "openai/gpt-oss-20b"),
+    ("tts", "gemini"): ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"),
+    ("realtime", "openai"): ("gpt-realtime-2.1", "gpt-realtime-2.1-mini"),
+}
+
+
+def offered(kind: str, provider: str, model_ids: list[str]) -> list[str]:
+    """The models of a provider that still answer, the ones the package lacks first."""
+    if not model_ids:
+        return []  # The provider's plugin is not installed, so the agent has none either.
+    listed = [*NEWER.get((kind, provider), ()), *model_ids]
+    return [
+        model
+        for model in dict.fromkeys(listed)
+        if model not in WITHDRAWN and _SNAPSHOT.sub("", model) not in WITHDRAWN
+    ]
+
+
 def get_model_metadata(model_id: str) -> ModelMetadata | None:
     """Get metadata for a specific model."""
     return LLM_METADATA.get(model_id)
@@ -497,9 +526,9 @@ def get_default_metadata(model_id: str, provider: str) -> ModelMetadata:
 
     # Infer capabilities from common patterns
     capabilities = ["streaming"]
-    if any(x in model_id.lower() for x in ["gpt-4", "claude-3", "gemini", "llama-3"]):
+    if any(x in model_id.lower() for x in ["gpt-", "claude-", "gemini", "llama-3"]):
         capabilities.append("function_calling")
-    if any(x in model_id.lower() for x in ["4o", "gemini-2", "claude-3-5", "claude-sonnet"]):
+    if any(x in model_id.lower() for x in ["4o", "gpt-5", "gpt-6", "gemini-", "claude-"]):
         capabilities.append("vision")
 
     # Infer speed from common patterns

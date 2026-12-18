@@ -181,23 +181,23 @@ class TestPluginExtraction:
         result = mod._get_realtime_models()
         assert result["source"] == "sdk"
         assert "openai" in result["plugins"]
-        assert "aws" in result["plugins"]
+        assert "aws" not in result["plugins"], "the agent could not build them"
 
-    def test_aws_realtime_has_a_hardcoded_fallback(self, monkeypatch):
-        """The AWS plugin is optional, so the model list is inlined."""
+    def test_a_withdrawn_model_is_not_offered_and_its_successor_is(self):
+        """The LiveKit package still names them: picking one was a call that never answered."""
+        llm = mod._get_llm_plugin_models()
+        assert llm["openai"][0] == "gpt-6-luna"
+        assert "gemini-3.6-flash" in llm["google"]
+        gone = {"gpt-4o", "gpt-4o-mini-2024-07-18", "gpt-4-0613", "gpt-5-chat-latest"}
+        assert not gone & set(llm["openai"])
+        assert "gemini-3.5-flash" not in llm["google"]
+        realtime = mod._get_realtime_models()["plugins"]["openai"]
+        assert realtime == ["gpt-realtime-2.1", "gpt-realtime-2.1-mini", "gpt-realtime-1.5"]
+        assert "openai" not in mod._get_tts_models()["plugins"]
+
+    def test_a_realtime_provider_with_no_models_is_omitted(self, monkeypatch):
         monkeypatch.setattr(mod, "_safe_import_and_extract", lambda m, t: [])
-        plugins = mod._get_realtime_models()["plugins"]
-        assert plugins["aws"] == ["amazon.nova-sonic-v1:0", "amazon.nova-2-sonic-v1:0"]
-        assert "openai" not in plugins
-        assert "google" not in plugins
-
-    def test_an_installed_aws_plugin_wins_over_the_fallback(self, monkeypatch):
-        monkeypatch.setattr(
-            mod,
-            "_safe_import_and_extract",
-            lambda m, t: ["amazon.custom"] if "aws" in m else [],
-        )
-        assert mod._get_realtime_models()["plugins"]["aws"] == ["amazon.custom"]
+        assert mod._get_realtime_models()["plugins"] == {}
 
 
 def _block_import(monkeypatch, prefix: str):
@@ -410,7 +410,6 @@ class TestOtherRoutes:
         r = await client.get("/models/realtime")
         assert r.status_code == 200
         assert r.json()["source"] == "sdk"
-        assert "aws" in r.json()["plugins"]
 
     async def test_capabilities(self, client):
         r = await client.get("/models/capabilities")
@@ -515,7 +514,7 @@ class TestProviderNamesMatchTheAgent:
 
     def test_gemini_tts_models_are_listed_under_gemini(self):
         plugins = mod._get_tts_models()["plugins"]
-        assert "gemini-3.1-flash-tts-preview" in plugins["gemini"]
+        assert plugins["gemini"][0] == "gemini-3.8-flash-tts"
         assert "google" not in plugins
 
     def test_gemini_live_transcription_is_listed_under_gemini(self):

@@ -20,7 +20,6 @@ from src.services.voices import (
     VoiceProvider,
     _extract_gemini_realtime_voices,
     _extract_openai_realtime_voices,
-    _extract_openai_tts_voices,
     _get_yaml_voices,
     _load_voices_yaml,
     get_realtime_voices,
@@ -85,8 +84,8 @@ class TestModels:
 
 
 class TestSdkExtraction:
-    def test_openai_tts_voices_come_back_with_metadata(self):
-        by_id = {v.id: v for v in _extract_openai_tts_voices()}
+    def test_openai_voices_come_back_with_metadata(self):
+        by_id = {v.id: v for v in _extract_openai_realtime_voices()}
         assert by_id["alloy"].name == "Alloy"
         assert by_id["alloy"].gender == "neutral"
         assert by_id["marin"].gender == "female"
@@ -223,7 +222,11 @@ class TestGetYamlVoices:
 
 class TestPublicTtsApi:
     def test_the_sdk_providers_are_marked_as_such(self):
-        assert get_tts_voices()["openai"].source == "sdk"
+        assert get_tts_voices()["gemini"].source == "sdk"
+
+    def test_openai_s_speech_is_no_longer_offered(self):
+        """Its endpoint stops on 2027-01-06: a voice picked today would go silent."""
+        assert "openai" not in get_tts_voices()
 
     def test_every_voice_the_providers_publish_is_listed(self):
         providers = get_tts_voices()
@@ -268,13 +271,12 @@ class TestPublicTtsApi:
         assert "elevenlabs" not in providers, "an empty provider must not be listed"
 
     def test_an_empty_sdk_provider_is_omitted(self, monkeypatch):
-        monkeypatch.setattr(voices_mod, "_extract_openai_tts_voices", list)
         monkeypatch.setattr(voices_mod, "_extract_gemini_realtime_voices", list)
         monkeypatch.setattr(voices_mod, "_get_yaml_voices", lambda p, k: [])
         assert get_tts_voices() == {}
 
     def test_lookup_by_provider(self):
-        assert get_tts_voices_by_provider("openai") is not None
+        assert get_tts_voices_by_provider("gemini") is not None
         assert get_tts_voices_by_provider("no-such-provider") is None
 
 

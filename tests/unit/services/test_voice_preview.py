@@ -201,16 +201,56 @@ class TestTheGateway:
 
 
 class TestWhoseKey:
-    @respx.mock
-    async def test_the_deployment_s_first(self, monkeypatch):
+    @pytest.fixture
+    async def openai(self, monkeypatch):
+        """Answers as OpenAI's realtime socket does, and keeps what it was sent."""
+        seen = {"messages": [], "answer": "audio"}
+
+        async def handler(request):
+            seen["auth"] = request.headers.get("Authorization")
+            seen["model"] = request.query.get("model")
+            ws = web.WebSocketResponse()
+            await ws.prepare(request)
+            async for message in ws:
+                seen["messages"].append(json.loads(message.data))
+                await ws.send_json({"type": "session.updated"})
+                if seen["messages"][-1]["type"] != "response.create":
+                    continue
+                if seen["answer"] == "binary":
+                    await ws.send_bytes(b"not json")
+                    continue
+                if seen["answer"] == "audio":
+                    delta = base64.b64encode(b"\x01\x02").decode()
+                    await ws.send_json({"type": "response.output_audio.delta", "delta": delta})
+                if seen["answer"] == "error":
+                    await ws.send_json({"type": "error", "error": {"message": "secret detail"}})
+                await ws.send_json({"type": "response.done"})
+            return ws
+
+        app = web.Application()
+        app.router.add_get("/realtime", handler)
+        server = TestServer(app)
+        await server.start_server()
+        monkeypatch.setattr(vp, "OPENAI_URL", str(server.make_url("/realtime")))
         monkeypatch.setattr(vp.settings, "openai_api_key", "deploy-key", raising=False)
-        route = respx.post(vp.OPENAI_URL).mock(return_value=httpx.Response(200, content=b""))
-        sample = await vp._speak(USER, "openai", _voice("alloy"), "es")
-        assert sample.audio.startswith(b"RIFF")
-        request = route.calls.last.request
-        assert request.headers["authorization"] == "Bearer deploy-key"
-        body = json.loads(request.content)
-        assert body["voice"] == "alloy" and body["input"] == vp.SENTENCES["es"]
+        yield seen
+        await server.close()
+
+    async def test_the_deployment_s_first(self, openai):
+        sample = await vp._speak(USER, "openai", _voice("marin"), "es")
+        assert openai["auth"] == "Bearer deploy-key" and openai["model"] == vp.OPENAI_MODEL
+        session, said, _ = openai["messages"]
+        assert session["session"]["audio"]["output"]["voice"] == "marin"
+        assert said["item"]["content"][0]["text"] == vp.SENTENCES["es"]
+        with wave.open(BytesIO(sample.audio)) as file:
+            assert file.readframes(1) == b"\x01\x02"
+
+    @pytest.mark.parametrize("answer", ["error", "silence", "binary"])
+    async def test_openai_with_no_audio_in_it_is_a_failure(self, openai, answer):
+        openai["answer"] = answer
+        with pytest.raises(vp.PreviewFailedError) as caught:
+            await vp._speak(USER, "openai", _voice("marin"), "es")
+        assert "secret" not in str(caught.value)
 
     @respx.mock
     async def test_else_the_user_s_own(self, monkeypatch):
@@ -227,9 +267,20 @@ class TestWhoseKey:
         )
         sample = await vp._speak(USER, "gemini", _voice("Charon"), "es")
         assert route.calls.last.request.headers["x-goog-api-key"] == "their-key"
-        assert sample.audio.startswith(b"RIFF")
+        with wave.open(BytesIO(sample.audio)) as file:
+            assert file.readframes(1) == b"\x01\x02"
         voice = json.loads(route.calls.last.request.content)["generationConfig"]["speechConfig"]
         assert voice["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Charon"
+
+    @respx.mock
+    async def test_a_gemini_wav_is_not_wrapped_twice(self, monkeypatch):
+        monkeypatch.setattr(vp.settings, "google_api_key", "k", raising=False)
+        wav = vp._wav(b"\x01\x02")
+        part = {"inlineData": {"data": base64.b64encode(wav).decode()}}
+        respx.post(vp.GEMINI_URL).mock(
+            return_value=httpx.Response(200, json={"candidates": [{"content": {"parts": [part]}}]})
+        )
+        assert (await vp._speak(USER, "gemini", _voice("Kore"), "es")).audio == wav
 
     @pytest.mark.parametrize("found", ["none", "off"])
     async def test_without_any_there_is_no_sample(self, monkeypatch, found):
@@ -243,14 +294,11 @@ class TestWhoseKey:
 
     @respx.mock
     async def test_a_refusal_keeps_the_provider_s_text_out(self, monkeypatch):
-        monkeypatch.setattr(vp.settings, "openai_api_key", "k", raising=False)
         monkeypatch.setattr(vp.settings, "google_api_key", "k", raising=False)
-        respx.post(vp.OPENAI_URL).mock(return_value=httpx.Response(401, text="secret detail"))
         respx.post(vp.GEMINI_URL).mock(return_value=httpx.Response(429, text="secret detail"))
-        for provider in ("openai", "gemini"):
-            with pytest.raises(vp.PreviewFailedError) as caught:
-                await vp._speak(USER, provider, _voice("x"), "en")
-            assert "secret" not in str(caught.value)
+        with pytest.raises(vp.PreviewFailedError) as caught:
+            await vp._speak(USER, "gemini", _voice("x"), "en")
+        assert "secret" not in str(caught.value)
 
     @respx.mock
     async def test_gemini_with_no_audio_in_it_is_a_failure(self, monkeypatch):

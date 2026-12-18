@@ -101,7 +101,7 @@ class TestBuildAgentBootstrapPayload:
             "language": "en",
         }
         assert payload["voice"]["llm"]["provider"] == "openai"
-        assert payload["voice"]["llm"]["model"] == "gpt-4o-mini"
+        assert payload["voice"]["llm"]["model"] == "gpt-6-luna"
         assert payload["voice"]["llm"]["temperature"] == 0.7
         assert payload["voice"]["llm"]["maxTokens"] == 1024
         assert payload["voice"]["tts"] == {
