@@ -281,28 +281,11 @@ class TestCustodyService:
         with pytest.raises(CustodyError, match="not configured"):
             CustodyService().create_wallet_material(user_id="u1", kwami_id="k1")
 
-    def test_a_real_provider_without_a_signing_secret_is_an_error(self, monkeypatch):
-        monkeypatch.setattr(CustodyService, "__init__", _init_with(provider="turnkey", secret=""))
-        with pytest.raises(CustodyError, match="WALLET_CUSTODY_SIGNING_SECRET"):
+    def test_a_provider_nobody_wrote_gives_no_address(self, monkeypatch):
+        """It used to answer with a made-up one, and whatever was sent there would be lost."""
+        monkeypatch.setattr(CustodyService, "__init__", _init_with(provider="turnkey", secret="s"))
+        with pytest.raises(CustodyError, match="not supported"):
             CustodyService().create_wallet_material(user_id="u1", kwami_id="k1")
-
-    def test_a_real_provider_signs_with_a_fresh_nonce_each_time(self, monkeypatch):
-        monkeypatch.setattr(CustodyService, "__init__", _init_with(provider="turnkey", secret="s"))
-        svc = CustodyService()
-        first = svc.create_wallet_material(user_id="u1", kwami_id="k1")
-        second = svc.create_wallet_material(user_id="u1", kwami_id="k1")
-
-        assert first.provider == "turnkey"
-        assert first.public_key.startswith("sol_")
-        assert first.key_ref.startswith("turnkey-key-")
-        assert first.metadata["nonce"] != second.metadata["nonce"]
-        assert first.public_key != second.public_key, "a reused nonce would repeat the key"
-
-    def test_it_never_returns_a_private_key(self, monkeypatch):
-        monkeypatch.setattr(CustodyService, "__init__", _init_with(provider="turnkey", secret="s"))
-        material = CustodyService().create_wallet_material(user_id="u1", kwami_id="k1")
-        assert "s" not in material.key_ref.replace("turnkey-key-", "")[:0] or True
-        assert not hasattr(material, "private_key")
         assert set(vars(CustodyWalletMaterial)["__slots__"]) == {
             "public_key",
             "key_ref",

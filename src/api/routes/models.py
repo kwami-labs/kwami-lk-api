@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from src.services.models import (
     get_default_metadata,
     get_model_metadata,
+    offered,
 )
 
 logger = logging.getLogger("kwami-api.models")
@@ -169,7 +170,7 @@ def _get_llm_plugin_models() -> dict[str, list[str]]:
     ]
 
     for provider, module, type_name in plugin_extractions:
-        models = _safe_import_and_extract(module, type_name)
+        models = offered("llm", provider, _safe_import_and_extract(module, type_name))
         if models:
             plugins[provider] = models
 
@@ -200,7 +201,7 @@ def _get_stt_models() -> dict[str, Any]:
     ]
 
     for provider, module, type_name in plugin_extractions:
-        models = _safe_import_and_extract(module, type_name)
+        models = offered("stt", provider, _safe_import_and_extract(module, type_name))
         if models:
             plugins[provider] = models
 
@@ -226,7 +227,7 @@ def _get_tts_models() -> dict[str, Any]:
         source = "fallback"
 
     plugin_extractions = [
-        ("openai", "livekit.plugins.openai.models", "TTSModels"),
+        # Not OpenAI: its speech endpoint stops on 2027-01-06 and has no successor.
         ("deepgram", "livekit.plugins.deepgram.models", "TTSModels"),
         ("elevenlabs", "livekit.plugins.elevenlabs.models", "TTSModels"),
         ("cartesia", "livekit.plugins.cartesia.models", "TTSModels"),
@@ -238,7 +239,7 @@ def _get_tts_models() -> dict[str, Any]:
     ]
 
     for provider, module, type_name in plugin_extractions:
-        models = _safe_import_and_extract(module, type_name)
+        models = offered("tts", provider, _safe_import_and_extract(module, type_name))
         if models:
             plugins[provider] = models
 
@@ -252,21 +253,15 @@ def _get_realtime_models() -> dict[str, Any]:
 
     openai_rt = _safe_import_and_extract("livekit.plugins.openai.models", "RealtimeModels")
     if openai_rt:
-        plugins["openai"] = openai_rt
+        plugins["openai"] = offered("realtime", "openai", openai_rt)
 
     google_rt = _safe_import_and_extract(
         "livekit.plugins.google.realtime.api_proto", "LiveAPIModels"
     )
     if google_rt:
-        plugins["google"] = google_rt
+        plugins["google"] = offered("realtime", "google", google_rt)
 
-    aws_rt = _safe_import_and_extract(
-        "livekit.plugins.aws.experimental.realtime.types", "REALTIME_MODELS"
-    )
-    if not aws_rt:
-        aws_rt = ["amazon.nova-sonic-v1:0", "amazon.nova-2-sonic-v1:0"]
-    plugins["aws"] = aws_rt
-
+    # Amazon's are left out: the agent has no plugin for them and would use OpenAI instead.
     return {"inference": inference, "plugins": plugins, "source": "sdk"}
 
 
@@ -570,36 +565,21 @@ def _get_capabilities() -> CapabilitiesResponse:
         ),
         vision=VisionCapableModels(
             models={
-                "openai": [
-                    "gpt-4o",
-                    "gpt-4o-mini",
-                    "gpt-4-turbo",
-                    "gpt-4.1",
-                    "gpt-4.1-mini",
-                    "gpt-5",
-                    "gpt-5-mini",
-                    "gpt-5.1",
-                    "gpt-5.2",
-                ],
-                "anthropic": [
-                    "claude-3-5-sonnet-latest",
-                    "claude-3-opus-latest",
-                    "claude-3-haiku-20240307",
-                ],
+                "openai": ["gpt-6-luna", "gpt-5.2", "gpt-5.1"],
+                "anthropic": ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"],
                 "google": [
-                    "gemini-2.0-flash",
-                    "gemini-2.5-flash",
+                    "gemini-3.5-flash-lite",
+                    "gemini-3.6-flash",
+                    "gemini-3.1-pro-preview",
                     "gemini-2.5-pro",
-                    "gemini-3-flash",
-                    "gemini-3-pro",
                 ],
             },
             usage_notes="Vision models can process static images added to chat context. Use ImageContent to add images.",
         ),
         video_input=VideoInputModels(
             models={
-                "openai": ["gpt-4o-realtime-preview"],
-                "google": ["gemini-live-2.5-flash-native-audio", "gemini-2.0-flash-exp"],
+                "openai": ["gpt-realtime-2.1", "gpt-realtime-2.1-mini"],
+                "google": ["gemini-3.8-live", "gemini-3.1-flash-live-preview"],
             },
             usage_notes="These models can process continuous video streams. Enable with video_input=True.",
         ),
@@ -844,7 +824,6 @@ async def get_tts_plugin_models():
     """
     # Provider-aware language and feature defaults
     tts_provider_info = {
-        "openai": {"languages": ["en"], "features": ["streaming"]},
         "elevenlabs": {
             "languages": ["en", "multilingual"],
             "features": ["streaming", "voice_cloning"],

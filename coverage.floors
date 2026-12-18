@@ -80,6 +80,7 @@ src/api/openapi_meta.py                      100
 src/api/routes/admin_reconciliation.py       100
 src/api/routes/calendar.py                   100
 src/api/routes/channels.py                   100
+src/api/routes/connectors.py                 100
 src/api/routes/contacts.py                   100
 
 # Balance, usage reports and the Stripe checkout hand-off. Idempotency-Key handling, the unpaid
@@ -133,6 +134,7 @@ src/services/channels.py                     100
 # Where money is decided: what a session costs, what the user can pay, and what happens when they
 # cannot. `deduct_credits` is safe because of SQL, not because of this file -- see
 # tests/integration/db/ -- but the settlement arithmetic above it is Python and is covered here.
+src/services/connector_service.py            100
 src/services/credits.py                      100
 src/services/custody_service.py              100
 src/services/elevenlabs_voices.py            100
@@ -168,6 +170,7 @@ src/services/pricing.py                      100
 src/services/sendgrid_service.py             100
 src/services/sessions.py                     100
 src/services/sip_calls.py                    100
+src/services/social_service.py               100
 
 # Checkout sessions, payment intents and refunds. The purchase path stores the payment intent so
 # a later refund can match it; that is the arm worth keeping covered.

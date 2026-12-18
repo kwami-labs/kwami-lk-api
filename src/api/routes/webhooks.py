@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import logging
 from datetime import UTC, datetime
+from email.utils import getaddresses
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from livekit import api as livekit_api
+from livekit.protocol.models import DisconnectReason
 
 from src.core.config import settings
 from src.services.channels import (
@@ -19,6 +21,7 @@ from src.services.channels import (
     find_channel_by_address,
     find_channel_by_kind_and_address,
     get_owned_kwami,
+    record_call_outcome,
     try_normalize_phone_number,
     update_call_event_status,
     update_message_event_status,
@@ -223,15 +226,7 @@ async def twilio_whatsapp_webhook(request: Request):
             return Response(build_message_ack_response(task_reply), media_type="application/xml")
 
     kwami = await get_owned_kwami(channel["user_id"], channel["kwami_id"])
-    if is_whatsapp:
-        ack_text = (
-            f"{kwami.get('name') or 'Kwami'} received your message. "
-            "WhatsApp is connected, and an automated reply pipeline can now be layered on top of this thread."
-        )
-    else:
-        ack_text = (
-            f"{kwami.get('name') or 'Kwami'} received your SMS. SMS is connected for this number."
-        )
+    ack_text = f"{kwami.get('name') or 'Kwami'} received your message."
     return Response(build_message_ack_response(ack_text), media_type="application/xml")
 
 
@@ -259,24 +254,22 @@ async def twilio_whatsapp_status_webhook(request: Request):
 
 
 def _parse_address_list(raw: str) -> list[str]:
-    """Extract email addresses from a SendGrid-style address string."""
-    if not raw:
-        return []
-    return [a.strip().strip("<>") for a in raw.split(",") if "@" in a]
+    """The addresses in a header, with or without display names."""
+    return [address for _, address in getaddresses([raw]) if "@" in address]
 
 
 @router.post("/email/inbound")
 async def sendgrid_inbound_email(request: Request):
     """Receive an email via SendGrid Inbound Parse (multipart/form-data)."""
-    form = await request.form()
-
-    # Not optional: verify_inbound_webhook raises on a missing secret, a stale
-    # timestamp or a bad signature, the same way validate_twilio_request does.
+    # Not optional: verify_inbound_webhook raises on a missing key, a stale timestamp
+    # or a bad signature, the same way validate_twilio_request does. It is the raw body
+    # that is signed, so this comes before anything parses it.
     verify_inbound_webhook(
-        str(form.get("token", "")),
-        str(form.get("timestamp", "")),
-        str(form.get("signature", "")),
+        await request.body(),
+        request.headers.get("X-Twilio-Email-Event-Webhook-Timestamp", ""),
+        request.headers.get("X-Twilio-Email-Event-Webhook-Signature", ""),
     )
+    form = await request.form()
 
     from_address = str(form.get("from", ""))
     to_raw = str(form.get("to", ""))
@@ -327,6 +320,14 @@ def _livekit_receiver() -> livekit_api.WebhookReceiver:
     )
 
 
+#: Why the phone left the room, in the words Twilio uses for the same thing.
+_CALL_OUTCOMES = {
+    DisconnectReason.USER_UNAVAILABLE: "no-answer",
+    DisconnectReason.USER_REJECTED: "busy",
+    DisconnectReason.SIP_TRUNK_FAILURE: "failed",
+}
+
+
 @router.post("/livekit")
 async def livekit_webhook(request: Request):
     """Room lifecycle from LiveKit Cloud: started, joined, left, finished.
@@ -351,6 +352,17 @@ async def livekit_webhook(request: Request):
     )
     try:
         updated = await record_room_event(event.event, event.room.name, at=at)
+        callee = event.participant
+        if event.event == "participant_left" and callee.kind == callee.SIP:
+            status = _CALL_OUTCOMES.get(callee.disconnect_reason, "completed")
+            answered = status == "completed" and callee.joined_at > 0
+            await record_call_outcome(
+                event.room.name,
+                status=status,
+                duration_seconds=max(0, int(at.timestamp()) - callee.joined_at)
+                if answered
+                else None,
+            )
     except Exception:
         # Every update is idempotent, so a retry from LiveKit is the right recovery.
         logger.exception("Could not record LiveKit event %s for %s", event.event, event.room.name)

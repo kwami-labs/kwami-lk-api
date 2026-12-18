@@ -142,6 +142,13 @@ TAGS: list[dict[str, Any]] = [
         "**User + work thread.**",
     },
     {
+        "name": "Connectors",
+        "description": "Outside services the user signs in to (Notion, Todoist, Dropbox, ...): the "
+        "catalogue, the consent flow, and `POST /connectors/{connector}/mcp`, which passes MCP "
+        "messages on with the user's token. Only services in the catalogue can be reached. The "
+        "OAuth callback is public and connects nothing by itself. **User.**",
+    },
+    {
         "name": "PC",
         "description": "The user's PC: whether its work thread is on, Claude's sign-in, and sites to "
         "sign in to in Jarvis's Chrome. Orders are queued for the work thread and followed at "

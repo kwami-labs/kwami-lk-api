@@ -43,9 +43,10 @@ from src.services.voices import (
 logger = logging.getLogger("kwami-api.voices.preview")
 
 GATEWAY_URL = "wss://agent-gateway.livekit.cloud/v1/tts"
-OPENAI_URL = "https://api.openai.com/v1/audio/speech"
-OPENAI_MODEL = "gpt-4o-mini-tts"
-GEMINI_MODEL = "gemini-3.1-flash-tts-preview"
+#: OpenAI's speech endpoint stops on 2027-01-06: its Live voices are heard on a Live model.
+OPENAI_MODEL = "gpt-realtime-2.1-mini"
+OPENAI_URL = "wss://api.openai.com/v1/realtime"
+GEMINI_MODEL = "gemini-3.8-flash-tts"
 GEMINI_URL = (
     f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
 )
@@ -201,22 +202,43 @@ async def _key(user_id: str, provider: str, own: str | None) -> str:
 
 
 async def _openai(key: str, voice: Voice, text: str) -> Sample:
-    async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
-        response = await client.post(
-            OPENAI_URL,
+    session = {
+        "type": "realtime",
+        "output_modalities": ["audio"],
+        "instructions": "Read the user's text aloud, word for word. Add nothing.",
+        "audio": {
+            "output": {"voice": voice.id, "format": {"type": "audio/pcm", "rate": SAMPLE_RATE}}
+        },
+    }
+    said = {
+        "type": "message",
+        "role": "user",
+        "content": [{"type": "input_text", "text": text}],
+    }
+    pcm = bytearray()
+    timeout = aiohttp.ClientTimeout(total=TIMEOUT_SECONDS)
+    async with (
+        aiohttp.ClientSession(timeout=timeout) as client,
+        client.ws_connect(
+            f"{OPENAI_URL}?{urlencode({'model': OPENAI_MODEL})}",
             headers={"Authorization": f"Bearer {key}"},
-            json={
-                "model": OPENAI_MODEL,
-                "voice": voice.id,
-                "input": text,
-                "response_format": "pcm",
-            },
-        )
-    if response.status_code >= 300:
-        logger.warning("OpenAI answered %s to a sample", response.status_code)
-        raise PreviewFailedError("openai")
-    # Plain samples: its WAV is streamed, and its header says it lasts a day.
-    return Sample(_wav(response.content))
+        ) as ws,
+    ):
+        await ws.send_str(json.dumps({"type": "session.update", "session": session}))
+        await ws.send_str(json.dumps({"type": "conversation.item.create", "item": said}))
+        await ws.send_str(json.dumps({"type": "response.create"}))
+        async for message in ws:
+            if message.type != aiohttp.WSMsgType.TEXT:
+                break
+            data = json.loads(message.data)
+            if data.get("type") == "response.output_audio.delta":
+                pcm += base64.b64decode(data["delta"])
+            elif data.get("type") == "response.done" and pcm:
+                return Sample(_wav(bytes(pcm)))
+            elif data.get("type") in ("error", "response.done"):
+                logger.warning("OpenAI refused a sample")
+                break
+    raise PreviewFailedError("openai")
 
 
 async def _gemini(key: str, voice: Voice, text: str) -> Sample:
@@ -239,9 +261,11 @@ async def _gemini(key: str, voice: Voice, text: str) -> Sample:
         raise PreviewFailedError("gemini")
     try:
         part = response.json()["candidates"][0]["content"]["parts"][0]
-        return Sample(_wav(base64.b64decode(part["inlineData"]["data"])))
+        audio = base64.b64decode(part["inlineData"]["data"])
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise PreviewFailedError("gemini") from exc
+    # 3.8 answers a whole WAV file; the models before it, bare samples.
+    return Sample(audio if audio.startswith(b"RIFF") else _wav(audio))
 
 
 async def _speak(user_id: str, provider: str, voice: Voice, language: str) -> Sample:

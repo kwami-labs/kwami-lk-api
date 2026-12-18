@@ -174,6 +174,74 @@ LLM_PRICING: dict[str, ModelPricing] = {
             cached_input_per_1m=0.15,
         ),
     ),
+    # What took the place of the models above and below that their providers withdrew.
+    # Google halves 3.6 and 3.8 Flash until 2026-12-31; these are the rates from then on.
+    "google/gemini-3.5-flash-lite": ModelPricing(
+        model_id="google/gemini-3.5-flash-lite",
+        provider="google",
+        model_type="llm",
+        display_name="Gemini 3.5 Flash Lite",
+        pricing=TokenPricing(
+            input_per_1m=0.30,
+            output_per_1m=2.50,
+            cached_input_per_1m=0.03,
+        ),
+    ),
+    "google/gemini-3.6-flash": ModelPricing(
+        model_id="google/gemini-3.6-flash",
+        provider="google",
+        model_type="llm",
+        display_name="Gemini 3.6 Flash",
+        pricing=TokenPricing(
+            input_per_1m=1.50,
+            output_per_1m=7.50,
+            cached_input_per_1m=0.15,
+        ),
+    ),
+    "google/gemini-3.8-flash": ModelPricing(
+        model_id="google/gemini-3.8-flash",
+        provider="google",
+        model_type="llm",
+        display_name="Gemini 3.8 Flash",
+        pricing=TokenPricing(
+            input_per_1m=1.50,
+            output_per_1m=7.50,
+            cached_input_per_1m=0.15,
+        ),
+    ),
+    "openai/gpt-6-luna": ModelPricing(
+        model_id="openai/gpt-6-luna",
+        provider="openai",
+        model_type="llm",
+        display_name="GPT-6 Luna",
+        pricing=TokenPricing(
+            input_per_1m=0.10,
+            output_per_1m=0.50,
+            cached_input_per_1m=0.01,
+        ),
+    ),
+    "openai/gpt-5.2": ModelPricing(
+        model_id="openai/gpt-5.2",
+        provider="openai",
+        model_type="llm",
+        display_name="GPT-5.2",
+        pricing=TokenPricing(
+            input_per_1m=1.75,
+            output_per_1m=14.00,
+            cached_input_per_1m=0.175,
+        ),
+    ),
+    "openai/gpt-5.1": ModelPricing(
+        model_id="openai/gpt-5.1",
+        provider="openai",
+        model_type="llm",
+        display_name="GPT-5.1",
+        pricing=TokenPricing(
+            input_per_1m=1.25,
+            output_per_1m=10.00,
+            cached_input_per_1m=0.125,
+        ),
+    ),
     # Anthropic. Haiku 5.5 multiplies its rates by 5 on prompts over 100K tokens. A report
     # only carries session totals, so that tier cannot be seen here; voice turns stay below it.
     "anthropic/claude-haiku-5-5": ModelPricing(
@@ -250,6 +318,13 @@ LLM_PRICING: dict[str, ModelPricing] = {
 # =============================================================================
 
 STT_PRICING: dict[str, ModelPricing] = {
+    "openai/gpt-transcribe": ModelPricing(
+        model_id="openai/gpt-transcribe",
+        provider="openai",
+        model_type="stt",
+        display_name="GPT Transcribe",
+        pricing=AudioPricing(per_minute=0.0045),
+    ),
     # Streaming rates: a voice session never uses the cheaper pre-recorded ones.
     "deepgram/nova-3": ModelPricing(
         model_id="deepgram/nova-3",
@@ -336,6 +411,14 @@ TTS_PRICING: dict[str, ModelPricing] = {
         pricing=AudioPricing(per_1m_characters=80.00),
     ),
     # Google bills audio out at $20 per 1M tokens; about 2 audio tokens per character spoken.
+    "google/gemini-3.8-flash-tts": ModelPricing(
+        model_id="google/gemini-3.8-flash-tts",
+        provider="google",
+        model_type="tts",
+        display_name="Gemini 3.8 Flash TTS",
+        pricing=AudioPricing(per_1m_characters=40.00),
+        notes="$18 per 1M audio tokens from 2027-01-01, half until then.",
+    ),
     "google/gemini-3.1-flash-tts-preview": ModelPricing(
         model_id="google/gemini-3.1-flash-tts-preview",
         provider="google",
@@ -399,6 +482,32 @@ REALTIME_PRICING: dict[str, ModelPricing] = {
             text_input_per_1m=4.00,
             text_output_per_1m=16.00,
             text_cached_input_per_1m=0.40,
+        ),
+    ),
+    "openai/gpt-realtime-2.1": ModelPricing(
+        model_id="openai/gpt-realtime-2.1",
+        provider="openai",
+        model_type="realtime",
+        display_name="GPT Realtime 2.1",
+        pricing=RealtimePricing(
+            audio_input_per_minute=0.02,
+            audio_output_per_minute=0.08,
+            text_input_per_1m=4.00,
+            text_output_per_1m=24.00,
+            text_cached_input_per_1m=0.40,
+        ),
+    ),
+    "openai/gpt-realtime-2.1-mini": ModelPricing(
+        model_id="openai/gpt-realtime-2.1-mini",
+        provider="openai",
+        model_type="realtime",
+        display_name="GPT Realtime 2.1 Mini",
+        pricing=RealtimePricing(
+            audio_input_per_minute=0.00625,
+            audio_output_per_minute=0.025,
+            text_input_per_1m=0.60,
+            text_output_per_1m=2.40,
+            text_cached_input_per_1m=0.06,
         ),
     ),
     "google/gemini-3.1-flash-live-preview": ModelPricing(

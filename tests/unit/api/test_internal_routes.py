@@ -101,7 +101,7 @@ class TestBuildAgentBootstrapPayload:
             "language": "en",
         }
         assert payload["voice"]["llm"]["provider"] == "openai"
-        assert payload["voice"]["llm"]["model"] == "gpt-4o-mini"
+        assert payload["voice"]["llm"]["model"] == "gpt-6-luna"
         assert payload["voice"]["llm"]["temperature"] == 0.7
         assert payload["voice"]["llm"]["maxTokens"] == 1024
         assert payload["voice"]["tts"] == {
@@ -366,7 +366,12 @@ def _jarvis_on_live():
                     "model": "gemini-3.5-transcribe-live",
                     "language": "es",
                 },
-                "tts": {"provider": "gemini", "voice": "Charon", "style": "Habla como JARVIS"},
+                "tts": {
+                    "provider": "gemini",
+                    "voice": "Charon",
+                    "style": "Habla como JARVIS",
+                    "tuning": {"cartesia": {"emotion": "calm"}},
+                },
                 "realtime": {
                     "provider": "google",
                     "model": "gemini-3.1-flash-live-preview",
@@ -390,6 +395,7 @@ def test_a_call_keeps_the_engine_the_voice_and_its_direction():
         "style": "Habla como JARVIS",
     }
     assert voice["tts"]["style"] == "Habla como JARVIS"
+    assert voice["tts"]["tuning"] == {"cartesia": {"emotion": "calm"}}
 
 
 def test_a_call_moves_the_old_default_ear_to_the_fast_one():
@@ -404,6 +410,7 @@ def test_without_an_engine_or_direction_nothing_is_invented():
     assert "type" not in voice
     assert "realtime" not in voice
     assert "style" not in voice["tts"]
+    assert "tuning" not in voice["tts"]
 
 
 class TestGoogleIsNotInternal:

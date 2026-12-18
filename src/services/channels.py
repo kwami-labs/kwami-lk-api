@@ -3,12 +3,21 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
 import phonenumbers
+from postgrest.exceptions import APIError
 
-from src.core.errors import InvalidPhoneNumberError
+from src.core.errors import (
+    ChannelNotFoundError,
+    ConflictError,
+    ContactNotFoundError,
+    InvalidPhoneNumberError,
+    KwamiNotFoundError,
+)
 from src.services.credits import get_supabase_admin
 from src.services.idempotency import insert_or_existing
 
@@ -83,7 +92,7 @@ async def get_owned_kwami(user_id: str, kwami_id: str) -> dict[str, Any]:
     )
     row = _single(result)
     if not row:
-        raise ValueError("Kwami not found")
+        raise KwamiNotFoundError()
     return row
 
 
@@ -139,7 +148,7 @@ async def get_channel(user_id: str, channel_id: str) -> dict[str, Any]:
     )
     row = _single(result)
     if not row:
-        raise ValueError("Channel not found")
+        raise ChannelNotFoundError()
     return row
 
 
@@ -236,7 +245,7 @@ async def update_channel(
     )
     row = _single(result)
     if not row:
-        raise ValueError("Channel not found")
+        raise ChannelNotFoundError()
     return row
 
 
@@ -305,7 +314,8 @@ async def ensure_contact(
         updated = await sb.table("kwami_contacts").update(update).eq("id", row["id"]).execute()
         return _single(updated) or {**row, **update}
 
-    created = await sb.table("kwami_contacts").insert(payload).execute()
+    with _one_contact_per_number():
+        created = await sb.table("kwami_contacts").insert(payload).execute()
     row = _single(created)
     if not row:
         raise RuntimeError("Failed to create contact")
@@ -344,8 +354,18 @@ async def get_contact(user_id: str, contact_id: str) -> dict[str, Any]:
     )
     row = _single(result)
     if not row:
-        raise ValueError("Contact not found")
+        raise ContactNotFoundError()
     return row
+
+
+@contextmanager
+def _one_contact_per_number() -> Iterator[None]:
+    try:
+        yield
+    except APIError as exc:
+        if exc.code != "23505":
+            raise
+        raise ConflictError("Another contact already has this phone number") from exc
 
 
 async def create_contact(
@@ -372,7 +392,8 @@ async def create_contact(
         "tiktok": tiktok,
         "metadata": metadata or {},
     }
-    created = await sb.table("kwami_contacts").insert(payload).execute()
+    with _one_contact_per_number():
+        created = await sb.table("kwami_contacts").insert(payload).execute()
     row = _single(created)
     if not row:
         raise RuntimeError("Failed to create contact")
@@ -386,16 +407,17 @@ async def update_contact(
     updates: dict[str, Any],
 ) -> dict[str, Any]:
     sb = get_supabase_admin()
-    result = (
-        await sb.table("kwami_contacts")
-        .update(updates)
-        .eq("id", contact_id)
-        .eq("user_id", user_id)
-        .execute()
-    )
+    with _one_contact_per_number():
+        result = (
+            await sb.table("kwami_contacts")
+            .update(updates)
+            .eq("id", contact_id)
+            .eq("user_id", user_id)
+            .execute()
+        )
     row = _single(result)
     if not row:
-        raise ValueError("Contact not found")
+        raise ContactNotFoundError()
     return row
 
 
@@ -543,6 +565,20 @@ async def update_call_event_status(
     )
 
 
+async def record_call_outcome(
+    livekit_room_name: str, *, status: str, duration_seconds: int | None
+) -> None:
+    """How a call placed through LiveKit ended. Twilio's callbacks do not know these calls."""
+    await (
+        get_supabase_admin()
+        .table("kwami_call_events")
+        .update({"status": status, "duration_seconds": duration_seconds})
+        .eq("livekit_room_name", livekit_room_name)
+        .eq("direction", "outbound")
+        .execute()
+    )
+
+
 async def create_message_event(
     *,
     conversation_id: str | None,
@@ -657,6 +693,8 @@ def _engine_fields(voice_state: dict[str, Any], voice: dict[str, Any]) -> dict[s
     style = tts_state.get("style")
     if isinstance(style, str) and style.strip():
         voice["tts"]["style"] = style
+    if isinstance(tts_state.get("tuning"), dict):
+        voice["tts"]["tuning"] = tts_state["tuning"]
     stt = voice["stt"]
     if (stt.get("provider"), stt.get("model")) == LEGACY_DEFAULT_STT:
         stt.update(FAST_STT)
@@ -693,7 +731,7 @@ def build_agent_bootstrap_payload(kwami_row: dict[str, Any]) -> dict[str, Any]:
                 },
                 "llm": {
                     "provider": ((voice_state.get("llm") or {}).get("provider") or "openai"),
-                    "model": ((voice_state.get("llm") or {}).get("model") or "gpt-4o-mini"),
+                    "model": ((voice_state.get("llm") or {}).get("model") or "gpt-6-luna"),
                     "temperature": ((voice_state.get("llm") or {}).get("temperature") or 0.7),
                     "maxTokens": ((voice_state.get("llm") or {}).get("maxTokens") or 1024),
                 },

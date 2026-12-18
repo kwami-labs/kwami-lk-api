@@ -121,3 +121,5 @@ def configure_logging(*, debug: bool = False, json_output: bool = True) -> None:
     # decoding headers, and its own lines were lost in it.
     for name in WIRE_LOGGERS:
         logging.getLogger(name).setLevel(logging.INFO)
+    # At INFO it writes every address whole, and some services take their secrets there.
+    logging.getLogger("httpx").setLevel(logging.WARNING)

@@ -8,8 +8,26 @@ site, which says nothing useful about the test.
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Callable
 from typing import Any
+
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+_SENDGRID_KEY = ec.generate_private_key(ec.SECP256R1())
+#: As SendGrid shows it when a webhook security policy is created.
+SENDGRID_PUBLIC_KEY = base64.b64encode(
+    _SENDGRID_KEY.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+).decode()
+
+
+def sign_like_sendgrid(timestamp: str, body: bytes) -> str:
+    """The signature header of an Inbound Parse delivery."""
+    signature = _SENDGRID_KEY.sign(timestamp.encode() + body, ec.ECDSA(hashes.SHA256()))
+    return base64.b64encode(signature).decode()
 
 
 def async_return(value: Any) -> Callable[..., Any]:

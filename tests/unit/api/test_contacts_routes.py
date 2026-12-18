@@ -14,13 +14,6 @@ from httpx import ASGITransport, AsyncClient
 
 pytestmark = pytest.mark.anyio
 
-# `src.services.channels.get_owned_kwami` raises a bare ValueError rather than a
-# DomainError, so an ownership rejection reaches the catch-all handler and becomes
-# a 500. The shared `client` fixtures re-raise app exceptions, which would surface
-# that as an error rather than a response, so these tests use a transport that
-# lets the handler produce its response -- the same one uvicorn produces.
-LEGACY_OWNERSHIP_STATUS = 500
-
 
 def _nonraising(app, user=None):
     from tests.conftest import TEST_USER_HEADER
@@ -99,9 +92,8 @@ class TestList:
             assert r.status_code == 200
 
     async def test_another_tenants_kwami_is_refused(self, other_tenant_client_soft, tenant):
-        """Access is denied -- but as a 500, which is a defect. See LEGACY_OWNERSHIP_STATUS."""
         r = await other_tenant_client_soft.get("/contacts", params={"kwamiId": tenant.kwami_id})
-        assert r.status_code == LEGACY_OWNERSHIP_STATUS
+        assert r.status_code == 404
         assert "contacts" not in r.text, "no data leaks, whatever the status"
 
     async def test_it_requires_auth(self, client, tenant):
@@ -204,7 +196,7 @@ class TestCreate:
 
     async def test_another_tenants_kwami_is_refused(self, other_tenant_client_soft, tenant):
         r = await other_tenant_client_soft.post("/contacts", json=_body(tenant.kwami_id))
-        assert r.status_code == LEGACY_OWNERSHIP_STATUS
+        assert r.status_code == 404
 
     async def test_it_requires_auth(self, client, tenant):
         assert (await client.post("/contacts", json=_body(tenant.kwami_id))).status_code == 401
@@ -256,16 +248,29 @@ class TestUpdate:
         assert updated["instagram"] is None
         assert updated["tiktok"] is None
 
-    async def test_an_absent_whatsapp_address_is_cleared(self, tenant_client, tenant):
+    async def test_only_what_is_sent_changes(self, tenant_client, tenant):
+        """The app's form has no WhatsApp field, and saving it used to erase the address."""
         contact = await _create(tenant_client, tenant.kwami_id, whatsappAddress="+14155552671")
-        r = await tenant_client.patch(f"/contacts/{contact['id']}", json=_body(tenant.kwami_id))
+        url = f"/contacts/{contact['id']}"
+        r = await tenant_client.patch(url, json=_body(tenant.kwami_id))
+        assert r.json()["contact"]["whatsapp_address"] == "+14155552671"
+        r = await tenant_client.patch(url, json=_body(tenant.kwami_id, whatsappAddress=None))
         assert r.json()["contact"]["whatsapp_address"] is None
+
+    async def test_a_number_another_contact_has_is_a_409(self, tenant_client, tenant):
+        await _create(tenant_client, tenant.kwami_id, phoneNumber="+14155552671")
+        other = await _create(tenant_client, tenant.kwami_id, phoneNumber="+14155552672")
+        body = _body(tenant.kwami_id, phoneNumber="+14155552671")
+        r = await tenant_client.post("/contacts", json=body)
+        assert r.status_code == 409
+        r = await tenant_client.patch(f"/contacts/{other['id']}", json=body)
+        assert r.status_code == 409
 
     async def test_an_unknown_contact_is_refused(self, tenant_client_soft, tenant):
         r = await tenant_client_soft.patch(
             "/contacts/00000000-0000-0000-0000-000000000000", json=_body(tenant.kwami_id)
         )
-        assert r.status_code == LEGACY_OWNERSHIP_STATUS
+        assert r.status_code == 404
 
     async def test_another_tenants_contact_is_refused(
         self, tenant_client, other_tenant_client_soft, tenant, other_tenant
@@ -274,7 +279,7 @@ class TestUpdate:
         r = await other_tenant_client_soft.patch(
             f"/contacts/{contact['id']}", json=_body(other_tenant.kwami_id)
         )
-        assert r.status_code == LEGACY_OWNERSHIP_STATUS
+        assert r.status_code == 404
         assert "Ada" not in r.text
 
     async def test_it_requires_auth(self, client, tenant):
@@ -300,7 +305,7 @@ class TestDelete:
         r = await tenant_client_soft.delete(
             f"/contacts/{contact['id']}", params={"kwamiId": other_tenant.kwami_id}
         )
-        assert r.status_code == LEGACY_OWNERSHIP_STATUS
+        assert r.status_code == 404
 
     async def test_naming_another_of_your_own_kwamis_is_a_400(
         self, tenant_client, tenant, tenant_factory, fake_supabase
@@ -322,13 +327,13 @@ class TestDelete:
             "/contacts/00000000-0000-0000-0000-000000000000",
             params={"kwamiId": tenant.kwami_id},
         )
-        assert r.status_code == LEGACY_OWNERSHIP_STATUS
+        assert r.status_code == 404
 
     async def test_another_tenants_kwami_is_refused(self, other_tenant_client_soft, tenant):
         r = await other_tenant_client_soft.delete(
             "/contacts/abc", params={"kwamiId": tenant.kwami_id}
         )
-        assert r.status_code == LEGACY_OWNERSHIP_STATUS
+        assert r.status_code == 404
 
     async def test_the_kwami_id_is_required(self, tenant_client):
         assert (await tenant_client.delete("/contacts/abc")).status_code == 422

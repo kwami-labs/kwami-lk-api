@@ -8,6 +8,7 @@ creates a duplicate contact or reuses the first.
 from __future__ import annotations
 
 import pytest
+from postgrest.exceptions import APIError
 
 from src.services import channels as ch
 from src.services import idempotency
@@ -372,6 +373,10 @@ class TestCreateAndUpdateContact:
                 contact_id=str(row["id"]),
                 updates={"display_name": "x"},
             )
+
+    def test_only_a_taken_number_is_a_conflict(self):
+        with pytest.raises(APIError), ch._one_contact_per_number():
+            raise APIError({"message": "permission denied", "code": "42501"})
 
 
 class TestGetContact:
