@@ -26,6 +26,7 @@ from src.api.routes import (
     brain,
     calendar,
     channels,
+    connectors,
     contacts,
     credits,
     email,
@@ -150,6 +151,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # A browser hides it otherwise, and the app has to send it back: its MCP session.
+    expose_headers=["Mcp-Session-Id"],
 )
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_body_bytes)
 app.add_middleware(SecurityHeadersMiddleware)
@@ -179,6 +182,7 @@ app.include_router(calendar.router, prefix="/calendar", tags=["Calendar"])
 app.include_router(assistant.router, prefix="/assistant", tags=["Assistant"])
 app.include_router(google.router, prefix="/google", tags=["Google"])
 app.include_router(google_workspace.router, prefix="/google", tags=["Google"])
+app.include_router(connectors.router, prefix="/connectors", tags=["Connectors"])
 app.include_router(pc.router, prefix="/pc", tags=["PC"])
 app.include_router(brain.router, prefix="/brain", tags=["Brain"])
 app.include_router(providers.router, prefix="/providers", tags=["Providers"])

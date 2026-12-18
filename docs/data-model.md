@@ -110,6 +110,8 @@ erDiagram
 | 029 | `brain_cloud` | `brain_jobs.target`, the cloud worker (`brain_cloud_runners`, `brain_claim_cloud_job`), per-user consent, `brain_sync`, `brain_agents` |
 | 030 | `jarvis_site_access` | `jarvis_site_rules`: where Jarvis may go and what it may do |
 | 031 | `supabase_advisors` | what Supabase's advisors flag: a definer view closed, trigger search paths, `(select auth.uid())` in the policies, foreign-key indexes |
+| 032 | `brain_claude_plan` | `brain_runners.claude_plan`: what is left of the Claude plan |
+| 033 | `connectors` | `kwami_connectors`: the outside services a user signed in to, tokens encrypted |
 
 Do not edit an applied file. `make migrate-verify` checksums the bytes
 against `schema_migrations`. A change in place is a new migration.
