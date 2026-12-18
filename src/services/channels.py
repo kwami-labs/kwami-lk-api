@@ -565,6 +565,20 @@ async def update_call_event_status(
     )
 
 
+async def record_call_outcome(
+    livekit_room_name: str, *, status: str, duration_seconds: int | None
+) -> None:
+    """How a call placed through LiveKit ended. Twilio's callbacks do not know these calls."""
+    await (
+        get_supabase_admin()
+        .table("kwami_call_events")
+        .update({"status": status, "duration_seconds": duration_seconds})
+        .eq("livekit_room_name", livekit_room_name)
+        .eq("direction", "outbound")
+        .execute()
+    )
+
+
 async def create_message_event(
     *,
     conversation_id: str | None,

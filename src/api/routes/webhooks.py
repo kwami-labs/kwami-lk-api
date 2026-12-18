@@ -10,6 +10,7 @@ from email.utils import getaddresses
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from livekit import api as livekit_api
+from livekit.protocol.models import DisconnectReason
 
 from src.core.config import settings
 from src.services.channels import (
@@ -20,6 +21,7 @@ from src.services.channels import (
     find_channel_by_address,
     find_channel_by_kind_and_address,
     get_owned_kwami,
+    record_call_outcome,
     try_normalize_phone_number,
     update_call_event_status,
     update_message_event_status,
@@ -326,6 +328,14 @@ def _livekit_receiver() -> livekit_api.WebhookReceiver:
     )
 
 
+#: Why the phone left the room, in the words Twilio uses for the same thing.
+_CALL_OUTCOMES = {
+    DisconnectReason.USER_UNAVAILABLE: "no-answer",
+    DisconnectReason.USER_REJECTED: "busy",
+    DisconnectReason.SIP_TRUNK_FAILURE: "failed",
+}
+
+
 @router.post("/livekit")
 async def livekit_webhook(request: Request):
     """Room lifecycle from LiveKit Cloud: started, joined, left, finished.
@@ -350,6 +360,17 @@ async def livekit_webhook(request: Request):
     )
     try:
         updated = await record_room_event(event.event, event.room.name, at=at)
+        callee = event.participant
+        if event.event == "participant_left" and callee.kind == callee.SIP:
+            status = _CALL_OUTCOMES.get(callee.disconnect_reason, "completed")
+            answered = status == "completed" and callee.joined_at > 0
+            await record_call_outcome(
+                event.room.name,
+                status=status,
+                duration_seconds=max(0, int(at.timestamp()) - callee.joined_at)
+                if answered
+                else None,
+            )
     except Exception:
         # Every update is idempotent, so a retry from LiveKit is the right recovery.
         logger.exception("Could not record LiveKit event %s for %s", event.event, event.room.name)
