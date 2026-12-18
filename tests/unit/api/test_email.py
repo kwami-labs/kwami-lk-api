@@ -14,6 +14,7 @@ from __future__ import annotations
 import pytest
 
 from src.api.routes import email as email_route
+from src.core.errors import ExternalServiceError
 from src.services import email_service
 from src.services.email_service import (
     USERNAME_RE,
@@ -31,7 +32,7 @@ from src.services.email_service import (
     update_message,
     validate_username,
 )
-from tests.helpers import async_return
+from tests.helpers import async_raise, async_return
 
 pytestmark = pytest.mark.anyio
 
@@ -699,21 +700,18 @@ class TestSendRoute:
         await tenant_client.post("/email/send", json=self._body(tenant.kwami_id))
         assert seen["cc_addresses"] is None
 
-    async def test_a_send_failure_still_records_the_attempt(
-        self, monkeypatch, tenant_client, tenant, account
+    async def test_a_send_failure_is_not_answered_as_sent(
+        self, monkeypatch, tenant_client, tenant, account, fake_supabase
     ):
-        """`send_email` returns None on failure; the row is stored without an id."""
         monkeypatch.setattr(
             type(email_route.settings), "email_enabled", property(lambda self: True)
         )
-
-        async def fake_send(**kwargs):
-            return None
-
-        monkeypatch.setattr(email_route, "send_email", fake_send)
+        monkeypatch.setattr(
+            email_route, "send_email", async_raise(ExternalServiceError("not sent"))
+        )
         r = await tenant_client.post("/email/send", json=self._body(tenant.kwami_id))
-        assert r.status_code == 200
-        assert r.json()["message"]["sendgrid_message_id"] is None
+        assert r.status_code == 502
+        assert not fake_supabase.db.rows("kwami_email_messages"), "nothing in the sent folder"
 
     async def test_it_requires_auth(self, client, tenant):
         assert (

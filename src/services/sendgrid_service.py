@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-import hashlib
-import hmac
+import base64
 import logging
 import time
 from typing import Any
 
 import httpx
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import HTTPException
 
 from src.core.config import settings
+from src.core.errors import ExternalServiceError
 
 logger = logging.getLogger("kwami-api.sendgrid")
 
@@ -30,7 +33,8 @@ async def send_email(
 ) -> str | None:
     """Send an email via the SendGrid v3 Mail Send API.
 
-    Returns the SendGrid ``X-Message-Id`` on success or ``None`` on failure.
+    Returns the SendGrid ``X-Message-Id``, if it gave one. A refusal raises
+    ``ExternalServiceError``: returning quietly told the user their mail was sent.
     """
     if not settings.sendgrid_api_key:
         raise RuntimeError("SENDGRID_API_KEY is not configured")
@@ -72,37 +76,30 @@ async def send_email(
             resp.status_code,
             resp.text[:500],
         )
-        return None
+        raise ExternalServiceError("The email could not be sent")
 
     message_id = resp.headers.get("X-Message-Id")
     logger.info("Email sent via SendGrid message_id=%s", message_id)
     return message_id
 
 
-# SendGrid signs `timestamp + token`. Without a freshness window the timestamp is only
-# an HMAC input, not a defence: the triple stays valid forever, so one captured delivery
-# replays indefinitely. Five minutes is wide enough for ordinary clock skew.
+# The timestamp is part of what SendGrid signs. Without a freshness window it would be
+# only an input: one captured delivery would stay valid forever. Five minutes is wide
+# enough for ordinary clock skew.
 INBOUND_SIGNATURE_MAX_AGE_SECONDS = 300
 
 
-def verify_inbound_webhook(
-    token: str,
-    timestamp: str,
-    signature: str,
-) -> None:
+def verify_inbound_webhook(body: bytes, timestamp: str, signature: str) -> None:
     """Reject any inbound email SendGrid did not sign.
 
-    This used to ``return True`` when ``SENDGRID_INBOUND_WEBHOOK_SECRET`` was unset,
-    described as "development mode". The effect in production was that
-    ``/webhooks/email/inbound`` accepted forged mail from anyone who found the URL,
-    writing contacts, conversations and messages into a tenant's account -- the
-    handler takes user_id and kwami_id from the looked-up account, not from the
-    caller, so an unauthenticated POST lands inside real tenants.
+    SendGrid signs `timestamp + the raw body` with ECDSA, and sends both in headers once
+    a security policy with a signature is attached to the parse setting. What we hold is
+    the policy's public key, in ``SENDGRID_INBOUND_WEBHOOK_SECRET``. Until 2026-12 this
+    looked for `token`, `timestamp` and `signature` in the form, which is how Mailgun
+    signs: every mail SendGrid delivered was refused.
 
-    That is the identical defect ``src.services.twilio_service.validate_twilio_request``
-    already documents having fixed; it was never carried across to SendGrid. This
-    mirrors it: missing configuration fails closed, and the two inbound webhooks now
-    behave the same way, which is what stops the next one from drifting.
+    Missing configuration fails closed, like ``validate_twilio_request``: the handler
+    takes the tenant from the address, so a forged post would land inside a real one.
 
     Raises ``HTTPException`` rather than returning a bool so a caller cannot forget to
     check the result.
@@ -136,10 +133,18 @@ def verify_inbound_webhook(
         )
         raise HTTPException(status_code=401, detail="SendGrid signature has expired")
 
-    expected = hmac.new(
-        secret.encode(),
-        (timestamp + token).encode(),
-        hashlib.sha256,
-    ).hexdigest()
-    if not hmac.compare_digest(expected, signature):
-        raise HTTPException(status_code=401, detail="Invalid SendGrid signature")
+    try:
+        key: object = serialization.load_der_public_key(base64.b64decode(secret))
+    except ValueError:
+        key = None
+    if not isinstance(key, ec.EllipticCurvePublicKey):
+        logger.error("SENDGRID_INBOUND_WEBHOOK_SECRET is not the public key of a security policy")
+        raise HTTPException(
+            status_code=503, detail="SendGrid webhook verification is not configured"
+        )
+    try:
+        key.verify(
+            base64.b64decode(signature), timestamp.encode() + body, ec.ECDSA(hashes.SHA256())
+        )
+    except (InvalidSignature, ValueError):
+        raise HTTPException(status_code=401, detail="Invalid SendGrid signature") from None

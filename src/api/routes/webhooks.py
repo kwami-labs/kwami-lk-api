@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import UTC, datetime
+from email.utils import getaddresses
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
@@ -259,24 +260,22 @@ async def twilio_whatsapp_status_webhook(request: Request):
 
 
 def _parse_address_list(raw: str) -> list[str]:
-    """Extract email addresses from a SendGrid-style address string."""
-    if not raw:
-        return []
-    return [a.strip().strip("<>") for a in raw.split(",") if "@" in a]
+    """The addresses in a header, with or without display names."""
+    return [address for _, address in getaddresses([raw]) if "@" in address]
 
 
 @router.post("/email/inbound")
 async def sendgrid_inbound_email(request: Request):
     """Receive an email via SendGrid Inbound Parse (multipart/form-data)."""
-    form = await request.form()
-
-    # Not optional: verify_inbound_webhook raises on a missing secret, a stale
-    # timestamp or a bad signature, the same way validate_twilio_request does.
+    # Not optional: verify_inbound_webhook raises on a missing key, a stale timestamp
+    # or a bad signature, the same way validate_twilio_request does. It is the raw body
+    # that is signed, so this comes before anything parses it.
     verify_inbound_webhook(
-        str(form.get("token", "")),
-        str(form.get("timestamp", "")),
-        str(form.get("signature", "")),
+        await request.body(),
+        request.headers.get("X-Twilio-Email-Event-Webhook-Timestamp", ""),
+        request.headers.get("X-Twilio-Email-Event-Webhook-Signature", ""),
     )
+    form = await request.form()
 
     from_address = str(form.get("from", ""))
     to_raw = str(form.get("to", ""))
