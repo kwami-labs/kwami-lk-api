@@ -693,6 +693,8 @@ def _engine_fields(voice_state: dict[str, Any], voice: dict[str, Any]) -> dict[s
     style = tts_state.get("style")
     if isinstance(style, str) and style.strip():
         voice["tts"]["style"] = style
+    if isinstance(tts_state.get("tuning"), dict):
+        voice["tts"]["tuning"] = tts_state["tuning"]
     stt = voice["stt"]
     if (stt.get("provider"), stt.get("model")) == LEGACY_DEFAULT_STT:
         stt.update(FAST_STT)
