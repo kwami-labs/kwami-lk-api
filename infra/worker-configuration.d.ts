@@ -9,7 +9,7 @@ interface __BaseEnv_Env {
 	ENABLE_DOCS: "true" | "false";
 	CONTAINER_INSTANCES: "1" | "3";
 	WEB_CONCURRENCY: "1" | "2";
-	APP_PUBLIC_URL: "https://dev.api.kwami.io" | "https://api.kwami.io";
+	APP_PUBLIC_URL: "https://kwami-lk-api-dev.nexow.workers.dev" | "https://api.kwami.io";
 	CORS_ORIGINS: "https://dev.kwami.io,https://kwami-app-dev.nexow.workers.dev,http://localhost:5173" | "https://kwami.io,https://kwami-app.nexow.workers.dev";
 	LIVEKIT_URL: string;
 	LIVEKIT_API_KEY: string;
@@ -29,7 +29,7 @@ declare namespace Cloudflare {
 		ENABLE_DOCS: "true";
 		CONTAINER_INSTANCES: "1";
 		WEB_CONCURRENCY: "1";
-		APP_PUBLIC_URL: "https://dev.api.kwami.io";
+		APP_PUBLIC_URL: "https://kwami-lk-api-dev.nexow.workers.dev";
 		CORS_ORIGINS: "https://dev.kwami.io,https://kwami-app-dev.nexow.workers.dev,http://localhost:5173";
 		LIVEKIT_URL: string;
 		LIVEKIT_API_KEY: string;

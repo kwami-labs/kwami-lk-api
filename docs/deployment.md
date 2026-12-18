@@ -28,7 +28,7 @@ only.
 | Event | lint / typecheck / unit / migrations | integration / coverage / build | vuln | cd |
 |-------|--------------------------|--------------------------------|------|----|
 | pull request | yes | yes | advisory | no |
-| push `dev` | yes | no | no | deploy `kwami-lk-api-dev` → `dev.api.kwami.io` |
+| push `dev` | yes | no | no | deploy `kwami-lk-api-dev` → `kwami-lk-api-dev.nexow.workers.dev` |
 | push `main` | yes | yes | advisory | **release, publish, deploy `kwami-lk-api` → `api.kwami.io`** |
 
 The fast lane on `dev` is a shorter feedback loop, not a lower bar. Every
@@ -150,10 +150,10 @@ Admin@nexow.ai's account (`132a7551ad4a90e979a18f7c4cfd364e`).
 | GitHub Environment | Wrangler env | Worker | URL |
 |---|---|---|---|
 | `production` | `production` | `kwami-lk-api` | `https://api.kwami.io` |
-| `development` | `development` | `kwami-lk-api-dev` | `https://dev.api.kwami.io` |
+| `development` | `development` | `kwami-lk-api-dev` | `https://kwami-lk-api-dev.nexow.workers.dev` |
 
 `kwami-app` bakes `VITE_API_URL` to the matching URL at build time
-(`https://api.kwami.io` on `main`, `https://dev.api.kwami.io` on `dev`).
+(`https://api.kwami.io` on `main`, `https://kwami-lk-api-dev.nexow.workers.dev` on `dev`).
 
 Run it by hand from `infra/` with `pnpm install && pnpm exec wrangler deploy --env <env>`.
 
