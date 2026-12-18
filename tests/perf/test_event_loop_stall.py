@@ -69,6 +69,8 @@ async def _time_concurrent_requests(app, path: str, headers: dict[str, str]) -> 
         async def one() -> None:
             statuses.append((await client.get(path)).status_code)
 
+        # FastAPI builds its routes on the first request, which is not what is timed here.
+        await client.get(path)
         started = time.perf_counter()
         async with anyio.create_task_group() as tasks:
             for _ in range(CONCURRENCY):
