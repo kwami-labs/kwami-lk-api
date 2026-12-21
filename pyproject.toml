@@ -11,7 +11,7 @@ dependencies = [
     "uvicorn[standard]>=0.32.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.7.0",
-    "livekit-api>=1.0.0,<2",  # 2.x pulls livekit-agents 2.0 betas the 1.8 plugins cannot import
+    "livekit-api>=1.0.0,<3",  # 2.x pulls livekit-agents 2.0 betas the 1.8 plugins cannot import
     "livekit-agents>=1.0.0",
     "python-dotenv>=1.0.0",
     # zep-cloud 4 removed most of what the memory code calls (graph.search,
