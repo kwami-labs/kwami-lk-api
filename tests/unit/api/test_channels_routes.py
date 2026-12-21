@@ -21,13 +21,6 @@ from tests.helpers import async_return
 
 pytestmark = pytest.mark.anyio
 
-# `channels.get_owned_kwami` raises a bare ValueError, so an ownership rejection
-# reaches the catch-all handler as a 500 rather than a 404. Routes that wrap it
-# in their own try/except (release) do return 404; the rest do not. The shared
-# client fixtures re-raise app exceptions, so these use a transport that lets the
-# handler produce its response instead.
-LEGACY_OWNERSHIP_STATUS = 500
-
 
 @pytest.fixture
 async def other_tenant_client_soft(app_instance, other_tenant, auth_registry):
@@ -265,7 +258,7 @@ class TestPurchase:
             "/channels/phone/purchase",
             json={"kwamiId": tenant.kwami_id, "phoneNumber": "+14155552671"},
         )
-        assert r.status_code == LEGACY_OWNERSHIP_STATUS
+        assert r.status_code == 404
         assert fake_supabase.db.rows("kwami_channels") == [], "nothing was provisioned"
 
 
@@ -456,21 +449,21 @@ class TestRelease:
 
 
 class TestConfigureWhatsapp:
-    async def test_it_updates_the_sender(self, tenant_client, tenant, stub_providers):
-        body = await _purchase(tenant_client, tenant.kwami_id)
+    async def test_it_updates_the_status(self, tenant_client, tenant, stub_providers):
+        before = (await _purchase(tenant_client, tenant.kwami_id))["whatsappChannel"]
+        assert before["status"] == "pending", "Twilio has not registered the sender yet"
         r = await tenant_client.post(
             "/channels/whatsapp/configure",
             json={
-                "channelId": body["whatsappChannel"]["id"],
-                "status": "sandbox",
-                "providerSender": "whatsapp:+15550000000",
+                "channelId": before["id"],
+                "status": "active",
+                "providerSender": f"whatsapp:{before['phone_number']}",
                 "metadata": {"note": "manual"},
             },
         )
         assert r.status_code == 200
         channel = r.json()["channel"]
-        assert channel["status"] == "sandbox"
-        assert channel["provider_sender"] == "whatsapp:+15550000000"
+        assert channel["status"] == "active"
         assert channel["metadata"]["note"] == "manual"
 
     async def test_omitted_fields_keep_their_values(self, tenant_client, tenant, stub_providers):
@@ -685,8 +678,17 @@ class TestOutboundMessage:
     def _body(self, kwami_id, **overrides):
         return {"kwamiId": kwami_id, "toNumber": "+14155559999", "body": "hello", **overrides}
 
+    async def _ready(self, client, kwami_id):
+        """A bought number whose WhatsApp sender Twilio has registered."""
+        channel = (await _purchase(client, kwami_id))["whatsappChannel"]
+        r = await client.post(
+            "/channels/whatsapp/configure", json={"channelId": channel["id"], "status": "active"}
+        )
+        assert r.status_code == 200
+        return r.json()["channel"]
+
     async def test_a_whatsapp_message(self, tenant_client, tenant, stub_providers, fake_supabase):
-        await _purchase(tenant_client, tenant.kwami_id)
+        await self._ready(tenant_client, tenant.kwami_id)
         r = await tenant_client.post(
             "/channels/messages/outbound", json=self._body(tenant.kwami_id)
         )
@@ -747,13 +749,13 @@ class TestOutboundMessage:
         self, monkeypatch, tenant_client, tenant, stub_providers, fake_supabase
     ):
         """Config often holds a plain number; Twilio needs the `whatsapp:` prefix."""
-        body = await _purchase(tenant_client, tenant.kwami_id)
+        channel = await self._ready(tenant_client, tenant.kwami_id)
         for row in fake_supabase.db.rows("kwami_channels"):
             if row["kind"] == "whatsapp":
                 row["provider_sender"] = "+14155552671"
         r = await tenant_client.post(
             "/channels/messages/outbound",
-            json=self._body(tenant.kwami_id, channelId=body["whatsappChannel"]["id"]),
+            json=self._body(tenant.kwami_id, channelId=channel["id"]),
         )
         assert r.status_code == 200
         assert stub_providers["messages"][0]["from_address"] == "whatsapp:+14155552671"
@@ -820,7 +822,7 @@ class TestOutboundMessage:
     async def test_a_send_failure_records_the_attempt_and_is_a_502(
         self, monkeypatch, tenant_client, tenant, stub_providers, fake_supabase
     ):
-        await _purchase(tenant_client, tenant.kwami_id)
+        await self._ready(tenant_client, tenant.kwami_id)
 
         def boom(**kw):
             raise RuntimeError("twilio refused")
@@ -838,7 +840,7 @@ class TestOutboundMessage:
         self, monkeypatch, tenant_client, tenant, stub_providers
     ):
         """Twilio 63007 means the sender is not registered -- that is a 409, not a 502."""
-        await _purchase(tenant_client, tenant.kwami_id)
+        await self._ready(tenant_client, tenant.kwami_id)
 
         def boom(**kw):
             raise RuntimeError("nope")

@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import hmac
-import secrets
 from dataclasses import dataclass
 
 from src.core.config import settings
@@ -30,7 +28,6 @@ class CustodyService:
 
     def __init__(self) -> None:
         self._provider = settings.wallet_custody_provider
-        self._secret = settings.wallet_custody_signing_secret or ""
 
     def create_wallet_material(self, *, user_id: str, kwami_id: str) -> CustodyWalletMaterial:
         if not self._provider:
@@ -45,18 +42,9 @@ class CustodyService:
                 metadata={"mode": "mock"},
             )
 
-        if not self._secret:
-            raise CustodyError("WALLET_CUSTODY_SIGNING_SECRET is required for custody mode")
-
-        nonce = secrets.token_hex(16)
-        raw = f"{self._provider}:{user_id}:{kwami_id}:{nonce}".encode()
-        digest = hmac.new(self._secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
-        return CustodyWalletMaterial(
-            public_key=f"sol_{digest[:42]}",
-            key_ref=f"{self._provider}-key-{digest[:24]}",
-            provider=self._provider,
-            metadata={"nonce": nonce},
-        )
+        # No custody provider is implemented. This used to answer with a made-up `sol_...`
+        # address, and whatever anybody sent to it would have been lost.
+        raise CustodyError(f"Wallet custody provider {self._provider!r} is not supported")
 
 
 custody_service = CustodyService()

@@ -206,8 +206,10 @@ async def purchase_kwami_phone_number(
         phone_number=phone_number,
         display_name=body.display_name or kwami.get("name"),
         country_code=body.country_code,
-        status="active",
-        capabilities={"whatsapp": True, "requiresApproval": False},
+        # Not until Twilio and Meta have registered the number as a WhatsApp sender,
+        # which is done by hand in Twilio's console.
+        status="pending",
+        capabilities={"whatsapp": True, "requiresApproval": True},
         metadata={
             "note": "WhatsApp sender linked to this kwami phone line.",
             "sharedInfrastructure": {

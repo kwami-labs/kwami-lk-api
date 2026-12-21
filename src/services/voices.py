@@ -60,19 +60,14 @@ _OPENAI_VOICE_META: dict[str, tuple[str, Literal["male", "female", "neutral"]]] 
     "cedar": ("Male", "male"),
     "coral": ("Female", "female"),
     "echo": ("Male", "male"),
-    "fable": ("Neutral", "neutral"),
     "marin": ("Female", "female"),
-    "nova": ("Female", "female"),
-    "onyx": ("Male", "male"),
     "sage": ("Female", "female"),
     "shimmer": ("Female", "female"),
     "verse": ("Male", "male"),
 }
 
-#: tts-1 stops at nine of these; gpt-4o-mini-tts takes them all. The app filters by model.
-OPENAI_TTS_VOICES = tuple(_OPENAI_VOICE_META)
-#: Only overlaps with the TTS set: a realtime session handed fable, nova or onyx
-#: fails at connect, which on that pipeline is silence.
+#: A realtime session handed one of OpenAI's speech-only voices (fable, nova, onyx) fails at
+#: connect, which is silence. Those went with its speech endpoint, which stops on 2027-01-06.
 OPENAI_REALTIME_VOICES = (
     "alloy",
     "ash",
@@ -98,11 +93,6 @@ def _openai_voices(voice_ids: tuple[str, ...]) -> list[Voice]:
         )
         for vid in voice_ids
     ]
-
-
-def _extract_openai_tts_voices() -> list[Voice]:
-    """OpenAI TTS voices."""
-    return _openai_voices(OPENAI_TTS_VOICES)
 
 
 def _extract_openai_realtime_voices() -> list[Voice]:
@@ -254,14 +244,6 @@ def get_tts_voices(elevenlabs: list[Voice] | None = None) -> dict[str, VoiceProv
     providers = {}
 
     # SDK-extracted voices
-    openai_voices = _extract_openai_tts_voices()
-    if openai_voices:
-        providers["openai"] = VoiceProvider(
-            provider="openai",
-            voices=openai_voices,
-            source="sdk",
-        )
-
     # Gemini TTS ("gemini", on the Gemini API key) speaks with the same 30
     # prebuilt voices as Gemini Live; "google" below is Google Cloud TTS.
     gemini_voices = _extract_gemini_realtime_voices()

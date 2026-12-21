@@ -31,6 +31,12 @@ updates:
       # migration (tests/unit/services/test_zep_contract.py fails on it), not a version bump.
       - dependency-name: "zep-cloud"
         versions: [">=4"]
+      # 2.x pulls livekit-agents 2.0 betas the 1.x plugins cannot import (#130, undone by #136).
+      - dependency-name: "livekit-api"
+        versions: [">=2"]
+      # 3.0 dropped create_async_client: the API does not start on it.
+      - dependency-name: "supabase"
+        versions: [">=3"]
 
   - package-ecosystem: github-actions
     directory: /

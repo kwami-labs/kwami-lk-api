@@ -116,19 +116,21 @@ class ServiceUnavailableError(DomainError):
 # -- specific errors, so call sites read as intent ---------------------------
 
 
-class KwamiNotFoundError(NotFoundError):
+# Also ValueErrors, which is what the services raised before: a route that turns one
+# into its own answer still does, and anywhere else it is a 404 instead of a 500.
+class KwamiNotFoundError(NotFoundError, ValueError):
     """Kwami not found."""
 
     code = "kwami_not_found"
 
 
-class ChannelNotFoundError(NotFoundError):
+class ChannelNotFoundError(NotFoundError, ValueError):
     """Channel not found."""
 
     code = "channel_not_found"
 
 
-class ContactNotFoundError(NotFoundError):
+class ContactNotFoundError(NotFoundError, ValueError):
     """Contact not found."""
 
     code = "contact_not_found"

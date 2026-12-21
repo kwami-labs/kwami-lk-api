@@ -41,7 +41,9 @@ dependencies = [
     # calls `.to_dict()` on the verified webhook event and works in plain dicts below.
     # The declared floor said >=8, where the same code path silently behaved differently.
     "stripe>=15.0.0",
-    "supabase>=2.0.0",
+    # 3.0 (an alpha so far) dropped create_async_client, so src/services/credits.py cannot
+    # import and the API does not start. Moving to it is a migration, not a bump.
+    "supabase>=2.0.0,<3",
     "twilio>=9.8.0",
     "phonenumbers>=8.13.55",
     "python-multipart>=0.0.20",

@@ -143,6 +143,13 @@ class Settings(BaseSettings):
     # keeps the public address for its webhooks, and Google must return to the PC.
     google_redirect_base_url: str | None = Field(default=None, alias="GOOGLE_REDIRECT_BASE_URL")
 
+    # The apps of ours that LinkedIn and Instagram want before anybody can sign in to them.
+    # Each is offered once both of its values are set.
+    linkedin_client_id: str | None = Field(default=None, alias="LINKEDIN_CLIENT_ID")
+    linkedin_client_secret: str | None = Field(default=None, alias="LINKEDIN_CLIENT_SECRET")
+    instagram_app_id: str | None = Field(default=None, alias="INSTAGRAM_APP_ID")
+    instagram_app_secret: str | None = Field(default=None, alias="INSTAGRAM_APP_SECRET")
+
     # A Fernet key: encrypts the model keys users connect. The agent holds the same one.
     provider_keys_secret: str | None = Field(default=None, alias="PROVIDER_KEYS_SECRET")
 

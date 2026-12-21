@@ -1,7 +1,8 @@
 """`src.services.sendgrid_service` and `src.services.email_classifier`.
 
 The SendGrid client is the one place outbound mail leaves the service, so its
-payload shape and its failure mode (return None, never raise) are the contract.
+payload shape and its failure mode (an error that says nothing of SendGrid's) are the
+contract.
 The classifier is pure rules, applied in a fixed order — domain, then subject,
 then body, then a personal-looking fallback — and the order is what decides a
 message that matches two rules.
@@ -9,8 +10,6 @@ message that matches two rules.
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import time
 
 import httpx
@@ -18,6 +17,7 @@ import pytest
 import respx
 from fastapi import HTTPException
 
+from src.core.errors import ExternalServiceError
 from src.services import sendgrid_service
 from src.services.email_classifier import (
     BILLS,
@@ -39,6 +39,7 @@ from src.services.sendgrid_service import (
     send_email,
     verify_inbound_webhook,
 )
+from tests.helpers import SENDGRID_PUBLIC_KEY, sign_like_sendgrid
 
 
 @pytest.fixture
@@ -167,15 +168,17 @@ class TestSendEmail:
     @pytest.mark.anyio
     @respx.mock
     @pytest.mark.parametrize("status", [400, 401, 429, 500])
-    async def test_a_failure_returns_none_and_logs(self, sendgrid_key, status, caplog):
-        """Returning None rather than raising -- the caller records a send failure."""
+    async def test_a_failure_raises_and_logs(self, sendgrid_key, status, caplog):
+        """Returning None told the user a mail nobody received was sent."""
         respx.post(SENDGRID_SEND_URL).mock(
             return_value=httpx.Response(status, text="upstream detail")
         )
-        with caplog.at_level("ERROR", logger="kwami-api.sendgrid"):
-            assert (
-                await send_email(from_address="a@b.c", to_addresses=["d@e.f"], subject="s") is None
-            )
+        with (
+            caplog.at_level("ERROR", logger="kwami-api.sendgrid"),
+            pytest.raises(ExternalServiceError) as raised,
+        ):
+            await send_email(from_address="a@b.c", to_addresses=["d@e.f"], subject="s")
+        assert "upstream detail" not in str(raised.value)
         assert "SendGrid send failed" in caplog.text
 
     @pytest.mark.anyio
@@ -195,12 +198,15 @@ class TestVerifyInboundWebhook:
     @pytest.fixture
     def secret(self, monkeypatch):
         monkeypatch.setattr(
-            sendgrid_service.settings, "sendgrid_inbound_webhook_secret", "shh", raising=False
+            sendgrid_service.settings,
+            "sendgrid_inbound_webhook_secret",
+            SENDGRID_PUBLIC_KEY,
+            raising=False,
         )
 
     @staticmethod
-    def _sign(timestamp: str, token: str) -> str:
-        return hmac.new(b"shh", (timestamp + token).encode(), hashlib.sha256).hexdigest()
+    def _sign(timestamp: str, body: str) -> str:
+        return sign_like_sendgrid(timestamp, body.encode())
 
     @staticmethod
     def _now() -> str:
@@ -212,31 +218,31 @@ class TestVerifyInboundWebhook:
             sendgrid_service.settings, "sendgrid_inbound_webhook_secret", None, raising=False
         )
         with pytest.raises(HTTPException) as excinfo:
-            verify_inbound_webhook("t", "123", "anything")
+            verify_inbound_webhook(b"t", "123", "anything")
         assert excinfo.value.status_code == 503
 
     def test_a_correct_signature_is_accepted(self, secret):
         now = self._now()
-        assert verify_inbound_webhook("token", now, self._sign(now, "token")) is None
+        assert verify_inbound_webhook(b"token", now, self._sign(now, "token")) is None
 
     def test_a_wrong_signature_is_refused(self, secret):
         with pytest.raises(HTTPException) as excinfo:
-            verify_inbound_webhook("token", self._now(), "deadbeef")
+            verify_inbound_webhook(b"token", self._now(), "deadbeef")
         assert excinfo.value.status_code == 401
 
     def test_a_missing_signature_is_refused(self, secret):
         with pytest.raises(HTTPException) as excinfo:
-            verify_inbound_webhook("token", self._now(), "")
+            verify_inbound_webhook(b"token", self._now(), "")
         assert excinfo.value.detail == "Missing SendGrid signature"
 
     def test_a_missing_timestamp_is_refused(self, secret):
         with pytest.raises(HTTPException) as excinfo:
-            verify_inbound_webhook("token", "", "deadbeef")
+            verify_inbound_webhook(b"token", "", "deadbeef")
         assert excinfo.value.detail == "Missing SendGrid signature"
 
     def test_a_non_numeric_timestamp_is_refused(self, secret):
         with pytest.raises(HTTPException) as excinfo:
-            verify_inbound_webhook("token", "not-a-timestamp", "deadbeef")
+            verify_inbound_webhook(b"token", "not-a-timestamp", "deadbeef")
         assert excinfo.value.detail == "Invalid SendGrid signature timestamp"
 
     def test_the_timestamp_is_part_of_the_signed_payload(self, secret):
@@ -244,7 +250,7 @@ class TestVerifyInboundWebhook:
         now = int(time.time())
         sig = self._sign(str(now), "token")
         with pytest.raises(HTTPException) as excinfo:
-            verify_inbound_webhook("token", str(now - 1), sig)
+            verify_inbound_webhook(b"token", str(now - 1), sig)
         assert excinfo.value.detail == "Invalid SendGrid signature"
 
     def test_a_stale_but_correctly_signed_delivery_is_refused(self, secret):
@@ -252,18 +258,34 @@ class TestVerifyInboundWebhook:
         so one captured delivery stayed valid forever."""
         old = str(int(time.time()) - sendgrid_service.INBOUND_SIGNATURE_MAX_AGE_SECONDS - 1)
         with pytest.raises(HTTPException) as excinfo:
-            verify_inbound_webhook("token", old, self._sign(old, "token"))
+            verify_inbound_webhook(b"token", old, self._sign(old, "token"))
         assert excinfo.value.detail == "SendGrid signature has expired"
 
     def test_a_delivery_from_the_future_is_refused(self, secret):
         ahead = str(int(time.time()) + sendgrid_service.INBOUND_SIGNATURE_MAX_AGE_SECONDS + 1)
         with pytest.raises(HTTPException) as excinfo:
-            verify_inbound_webhook("token", ahead, self._sign(ahead, "token"))
+            verify_inbound_webhook(b"token", ahead, self._sign(ahead, "token"))
         assert excinfo.value.detail == "SendGrid signature has expired"
 
     def test_ordinary_clock_skew_inside_the_window_is_tolerated(self, secret):
         skewed = str(int(time.time()) - sendgrid_service.INBOUND_SIGNATURE_MAX_AGE_SECONDS + 5)
-        assert verify_inbound_webhook("token", skewed, self._sign(skewed, "token")) is None
+        assert verify_inbound_webhook(b"token", skewed, self._sign(skewed, "token")) is None
+
+    def test_the_body_is_part_of_the_signed_payload(self, secret):
+        now = self._now()
+        with pytest.raises(HTTPException) as excinfo:
+            verify_inbound_webhook(b"another", now, self._sign(now, "token"))
+        assert excinfo.value.status_code == 401
+
+    @pytest.mark.parametrize("key", ["a-shared-secret", "AAAA", "ñ"])
+    def test_a_secret_that_is_not_the_public_key_says_so(self, monkeypatch, caplog, key):
+        monkeypatch.setattr(
+            sendgrid_service.settings, "sendgrid_inbound_webhook_secret", key, raising=False
+        )
+        with pytest.raises(HTTPException) as excinfo:
+            verify_inbound_webhook(b"token", self._now(), "AAAA")
+        assert excinfo.value.status_code == 503
+        assert "not the public key" in caplog.text
 
 
 class TestExtractDomain:

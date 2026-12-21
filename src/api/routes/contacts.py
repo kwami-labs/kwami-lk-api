@@ -92,9 +92,9 @@ async def update_contact_route(
     body: ContactUpsertRequest,
     user: Annotated[AuthUser, Depends(require_auth)],
 ):
-    """Replace the details of a contact.
+    """Change the details of a contact.
 
-    Requires a user JWT. The body is the full contact, and its `kwamiId` must match the contact's kwami.
+    Requires a user JWT. Optional fields that are not sent keep their value. The body's `kwamiId` must match the contact's kwami.
     Returns the `contact`. Returns 400 when the contact belongs to another kwami.
     """
     existing = await get_contact(user.id, contact_id)
@@ -113,6 +113,8 @@ async def update_contact_route(
         "tiktok": body.tiktok.strip() if body.tiktok and body.tiktok.strip() else None,
         "metadata": body.metadata or {},
     }
+    # A field the caller left out is one it does not know about, not one to erase.
+    updates = {name: value for name, value in updates.items() if name in body.model_fields_set}
     updated = await update_contact(user_id=user.id, contact_id=contact_id, updates=updates)
     return {"contact": updated}
 

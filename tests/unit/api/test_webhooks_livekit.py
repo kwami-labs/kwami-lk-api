@@ -189,3 +189,54 @@ class TestRecordRoomEvent:
 
     async def test_an_event_without_a_room_changes_nothing(self, issued_room):
         assert await record_room_event("room_started", "", at=self.AT) is False
+
+
+class TestHowAPlacedCallEnded:
+    """Twilio's callbacks name a call LiveKit placed by an id we never see."""
+
+    @pytest.fixture
+    def placed_call(self, fake_supabase):
+        fake_supabase.db.seed(
+            "kwami_call_events",
+            {"livekit_room_name": "call-1", "direction": "outbound", "status": "queued"},
+            {"livekit_room_name": "call-2", "direction": "outbound", "status": "queued"},
+        )
+        return fake_supabase
+
+    @staticmethod
+    def left(kind: str, reason: str = "CLIENT_INITIATED", joined_at: int = STARTED_AT - 65) -> str:
+        return json.dumps(
+            {
+                "event": "participant_left",
+                "room": {"name": "call-1"},
+                "participant": {
+                    "identity": "p",
+                    "kind": kind,
+                    "joinedAt": joined_at,
+                    "disconnectReason": reason,
+                },
+                "createdAt": STARTED_AT,
+            }
+        )
+
+    @pytest.mark.parametrize(
+        ("reason", "status", "seconds"),
+        [
+            ("CLIENT_INITIATED", "completed", 65),
+            ("USER_UNAVAILABLE", "no-answer", None),
+            ("USER_REJECTED", "busy", None),
+            ("SIP_TRUNK_FAILURE", "failed", None),
+        ],
+    )
+    async def test_the_phone_leaving_settles_its_call(
+        self, client, placed_call, reason, status, seconds
+    ):
+        r = await deliver(client, self.left("SIP", reason))
+        assert r.status_code == 200
+        first, second = placed_call.db.rows("kwami_call_events")
+        assert (first["status"], first["duration_seconds"]) == (status, seconds)
+        assert second["status"] == "queued"
+
+    async def test_the_agent_leaving_says_nothing_about_the_call(self, client, placed_call):
+        await deliver(client, self.left("AGENT"))
+        assert placed_call.db.rows("kwami_call_events")[0]["status"] == "queued"

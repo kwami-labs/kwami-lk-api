@@ -98,8 +98,8 @@ class TestTtsVoiceRoutes:
             voices_route,
             "get_tts_voices",
             lambda *_: {
-                "openai": VoiceProvider(
-                    provider="openai",
+                "gemini": VoiceProvider(
+                    provider="gemini",
                     source="sdk",
                     voices=[Voice(id="a", name="A"), Voice(id="b", name="B")],
                 ),
@@ -113,7 +113,7 @@ class TestTtsVoiceRoutes:
         body = r.json()
         assert body["total_providers"] == 2
         assert body["total_voices"] == 3
-        assert body["providers"]["openai"]["source"] == "sdk"
+        assert body["providers"]["gemini"]["source"] == "sdk"
         assert body["providers"]["cartesia"]["count"] == 1
 
     async def test_an_empty_catalog_is_an_empty_response_not_an_error(self, client, monkeypatch):
@@ -154,9 +154,9 @@ class TestTtsVoiceRoutes:
         assert "Charon" in {v["id"] for v in r.json()["voices"]}
 
     async def test_a_known_provider(self, client):
-        r = await client.get("/voices/tts/openai")
+        r = await client.get("/voices/tts/gemini")
         assert r.status_code == 200
-        assert r.json()["provider"] == "openai"
+        assert r.json()["provider"] == "gemini"
         assert r.json()["count"] > 0
 
     async def test_an_unknown_provider_404s_and_lists_what_exists(self, client):
@@ -164,7 +164,7 @@ class TestTtsVoiceRoutes:
         assert r.status_code == 404
         detail = r.json()["detail"]
         assert "nope" in detail
-        assert "openai" in detail, "the error should say what is available"
+        assert "gemini" in detail, "the error should say what is available"
 
 
 class TestRealtimeVoiceRoutes:

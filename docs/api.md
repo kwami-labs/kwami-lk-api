@@ -6,7 +6,7 @@ production): [Scalar](https://api.kwami.io/docs) at `/docs`, Swagger UI at `/swa
 the map: which prefix exists, who may call it, and what it is for.
 
 Base URL is the Cloudflare Worker (`https://api.kwami.io` in production,
-`https://dev.api.kwami.io` in development; `APP_PUBLIC_URL`). Local default is `http://127.0.0.1:8080`.
+`https://kwami-lk-api-dev.nexow.workers.dev` in development; `APP_PUBLIC_URL`). Local default is `http://127.0.0.1:8080`.
 
 ## Auth classes
 
@@ -77,6 +77,7 @@ Upstream exception text is not forwarded.
 | `/calendar` | user | Per-kwami events. |
 | `/assistant` | user | Reminders and follow-ups, report settings, notifications, the record of messages sent on the user's express order. |
 | `/google` | user + work thread | The user's linked Google accounts: Gmail, Calendar, Drive, Docs, Sheets, Slides, Contacts, Tasks. |
+| `/connectors` | user | Outside services the user signs in to (Notion, Todoist, LinkedIn, Instagram, ...): catalogue, consent, and an MCP endpoint for each. |
 | `/pc` | user | The user's PC: whether its work thread is on, Claude's sign-in, sites to sign in to in Jarvis's Chrome. |
 | `/providers` | user | Model and voice keys the user connects for their own use (OpenRouter by consent). |
 | `/access` | user | The sites Jarvis may visit, the level on each, and its pending requests. |

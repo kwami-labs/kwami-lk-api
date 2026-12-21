@@ -113,6 +113,11 @@ class TestConfigureLogging:
         assert logging.getLogger("hpack.hpack").getEffectiveLevel() == logging.INFO
         assert logging.getLogger("kwami-api.access").isEnabledFor(logging.DEBUG)
 
+    def test_the_addresses_of_calls_stay_out_of_the_log(self):
+        """Instagram takes its app secret in the address."""
+        configure_logging()
+        assert not logging.getLogger("httpx").isEnabledFor(logging.INFO)
+
     def test_it_replaces_rather_than_stacks_handlers(self):
         """Calling it twice must not double every line."""
         configure_logging()

@@ -125,6 +125,7 @@ DEFAULT_UNIQUE_INDEXES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("user_credits", ("user_id",)),
     ("jarvis_site_rules", ("user_id", "pattern")),
     ("kwami_channels", ("provider", "kind", "phone_number")),
+    ("kwami_contacts", ("user_id", "kwami_id", "phone_number")),
     ("kwami_call_events", ("provider_call_sid",)),
     ("kwami_message_events", ("provider_message_sid",)),
     ("kwami_email_accounts", ("user_id", "kwami_id")),

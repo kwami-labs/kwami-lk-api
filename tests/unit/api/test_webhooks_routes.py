@@ -9,15 +9,15 @@ unknown destination, mail addressed to nobody.
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import time
+from urllib.parse import urlencode
 
 import pytest
 from twilio.request_validator import RequestValidator
 
 from src.core.config import settings
+from tests.helpers import SENDGRID_PUBLIC_KEY, sign_like_sendgrid
 
 pytestmark = pytest.mark.anyio
 
@@ -238,7 +238,7 @@ class TestWhatsappWebhook:
             },
         )
         assert r.status_code == 200
-        assert "received your SMS" in r.text
+        assert "received your message" in r.text
         assert len(fake_supabase.db.rows("kwami_message_events")) == 1
 
     async def test_a_whatsapp_message_gets_the_whatsapp_acknowledgement(
@@ -423,8 +423,6 @@ class TestSendgridInbound:
     other way round: the endpoint is signed-only, in every environment.
     """
 
-    SECRET = "shh"
-
     @pytest.fixture(autouse=True)
     def _secret(self, monkeypatch):
         from src.services import sendgrid_service
@@ -432,22 +430,21 @@ class TestSendgridInbound:
         monkeypatch.setattr(
             sendgrid_service.settings,
             "sendgrid_inbound_webhook_secret",
-            self.SECRET,
+            SENDGRID_PUBLIC_KEY,
             raising=False,
         )
 
-    @classmethod
-    def _signed(cls, data: dict | None = None) -> dict:
-        """`data` plus the token/timestamp/signature triple SendGrid sends."""
-        timestamp, token = str(int(time.time())), "tok"
-        signature = hmac.new(
-            cls.SECRET.encode(), (timestamp + token).encode(), hashlib.sha256
-        ).hexdigest()
+    @staticmethod
+    def _signed(data: dict | None = None, *, at: int | None = None) -> dict:
+        """The request SendGrid makes: the form, and the signature of its raw bytes."""
+        body, timestamp = urlencode(data or {}).encode(), str(at or int(time.time()))
         return {
-            **(data or {}),
-            "token": token,
-            "timestamp": timestamp,
-            "signature": signature,
+            "content": body,
+            "headers": {
+                "Content-Type": "application/x-www-form-urlencoded",
+                "X-Twilio-Email-Event-Webhook-Timestamp": timestamp,
+                "X-Twilio-Email-Event-Webhook-Signature": sign_like_sendgrid(timestamp, body),
+            },
         }
 
     @pytest.fixture
@@ -460,10 +457,9 @@ class TestSendgridInbound:
 
     async def test_a_bad_signature_is_a_401(self, client):
         """401, matching the Twilio webhook, rather than the old 403."""
-        r = await client.post(
-            EMAIL_INBOUND,
-            data={"token": "t", "timestamp": str(int(time.time())), "signature": "wrong"},
-        )
+        request = self._signed({"to": "ada@kwami.io"})
+        request["content"] += b"&subject=forged"
+        r = await client.post(EMAIL_INBOUND, **request)
         assert r.status_code == 401
 
     async def test_an_unsigned_post_is_refused(self, client):
@@ -477,27 +473,21 @@ class TestSendgridInbound:
         monkeypatch.setattr(
             sendgrid_service.settings, "sendgrid_inbound_webhook_secret", None, raising=False
         )
-        r = await client.post(EMAIL_INBOUND, data=self._signed({"to": "ada@kwami.io"}))
+        r = await client.post(EMAIL_INBOUND, **self._signed({"to": "ada@kwami.io"}))
         assert r.status_code == 503
 
     async def test_a_replayed_delivery_is_refused(self, client):
         """Correctly signed, but outside the freshness window."""
         from src.services import sendgrid_service
 
-        old = str(int(time.time()) - sendgrid_service.INBOUND_SIGNATURE_MAX_AGE_SECONDS - 1)
-        signature = hmac.new(
-            self.SECRET.encode(), (old + "tok").encode(), hashlib.sha256
-        ).hexdigest()
-        r = await client.post(
-            EMAIL_INBOUND,
-            data={"token": "tok", "timestamp": old, "signature": signature},
-        )
+        old = int(time.time()) - sendgrid_service.INBOUND_SIGNATURE_MAX_AGE_SECONDS - 1
+        r = await client.post(EMAIL_INBOUND, **self._signed({"to": "ada@kwami.io"}, at=old))
         assert r.status_code == 401
 
     async def test_an_email_is_stored(self, client, account, fake_supabase):
         r = await client.post(
             EMAIL_INBOUND,
-            data=self._signed(
+            **self._signed(
                 {
                     "from": "billing@vendor.test",
                     "to": "ada@kwami.io",
@@ -519,7 +509,7 @@ class TestSendgridInbound:
         """SendGrid's envelope carries clean addresses; the header may be decorated."""
         r = await client.post(
             EMAIL_INBOUND,
-            data=self._signed(
+            **self._signed(
                 {
                     "from": "a@b.c",
                     "to": "Somebody Else <else@elsewhere.test>",
@@ -535,7 +525,7 @@ class TestSendgridInbound:
     async def test_an_envelope_with_a_single_string_address(self, client, account, fake_supabase):
         r = await client.post(
             EMAIL_INBOUND,
-            data=self._signed(
+            **self._signed(
                 {
                     "from": "a@b.c",
                     "envelope": json.dumps({"to": "ada@kwami.io"}),
@@ -552,7 +542,7 @@ class TestSendgridInbound:
     ):
         r = await client.post(
             EMAIL_INBOUND,
-            data=self._signed(
+            **self._signed(
                 {
                     "from": "a@b.c",
                     "to": "ada@kwami.io",
@@ -570,7 +560,7 @@ class TestSendgridInbound:
     ):
         r = await client.post(
             EMAIL_INBOUND,
-            data=self._signed(
+            **self._signed(
                 {
                     "from": "a@b.c",
                     "to": "ada@kwami.io, other@x.test",
@@ -585,32 +575,24 @@ class TestSendgridInbound:
         assert msg["to_addresses"] == ["ada@kwami.io", "other@x.test"]
         assert msg["cc_addresses"] == ["cc@x.test"], "entries without an @ are dropped"
 
-    async def test_a_display_name_address_does_not_resolve_known_bug(
+    async def test_an_address_with_a_display_name_finds_its_account(
         self, client, account, fake_supabase
     ):
-        """`_parse_address_list` cannot handle `Name <addr>`.
-
-        It does `a.strip().strip("<>")`, which only removes angle brackets at the
-        very ends of the token. `Ada <ada@kwami.io>` becomes `Ada <ada@kwami.io`,
-        whose local part is `Ada <ada` -- so the account is never found and the
-        mail is dropped. It has not bitten because SendGrid's `envelope` normally
-        carries clean addresses and is preferred; this is the fallback path.
-        Pinned as it behaves; the fix is a real address parser (`email.utils
-        .getaddresses`).
-        """
+        """Only used without SendGrid's envelope, whose addresses come clean."""
         r = await client.post(
             EMAIL_INBOUND,
-            data=self._signed(
-                {"from": "a@b.c", "to": "Ada <ada@kwami.io>", "subject": "s", "text": "t"}
+            **self._signed(
+                {"from": "a@b.c", "to": '"Last, Ada" <ada@kwami.io>', "subject": "s", "text": "t"}
             ),
         )
-        assert r.status_code == 200, "still acknowledged, so SendGrid does not retry"
-        assert fake_supabase.db.rows("kwami_email_messages") == [], "but nothing was stored"
+        assert r.status_code == 200
+        (msg,) = fake_supabase.db.rows("kwami_email_messages")
+        assert msg["to_addresses"] == ["ada@kwami.io"]
 
     async def test_headers_are_parsed_into_a_dict(self, client, account, fake_supabase):
         r = await client.post(
             EMAIL_INBOUND,
-            data=self._signed(
+            **self._signed(
                 {
                     "from": "a@b.c",
                     "to": "ada@kwami.io",
@@ -631,7 +613,7 @@ class TestSendgridInbound:
     ):
         await client.post(
             EMAIL_INBOUND,
-            data=self._signed(
+            **self._signed(
                 {
                     "from": "a@b.c",
                     "to": "ada@kwami.io",
@@ -651,7 +633,7 @@ class TestSendgridInbound:
         with caplog.at_level("WARNING", logger="kwami-api.webhooks"):
             r = await client.post(
                 EMAIL_INBOUND,
-                data=self._signed(
+                **self._signed(
                     {"from": "a@b.c", "to": "nobody@kwami.io", "subject": "s", "text": "t"}
                 ),
             )
@@ -661,5 +643,5 @@ class TestSendgridInbound:
 
     async def test_a_signed_post_with_no_mail_fields_is_acknowledged(self, client):
         """SendGrid retries a non-2xx, so an empty body must not raise."""
-        r = await client.post(EMAIL_INBOUND, data=self._signed())
+        r = await client.post(EMAIL_INBOUND, **self._signed())
         assert r.status_code == 200
