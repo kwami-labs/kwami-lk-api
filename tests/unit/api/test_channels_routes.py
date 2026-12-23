@@ -466,6 +466,20 @@ class TestConfigureWhatsapp:
         assert channel["status"] == "active"
         assert channel["metadata"]["note"] == "manual"
 
+    async def test_another_numbers_sender_cannot_be_taken(
+        self, tenant_client, tenant, stub_providers, fake_supabase
+    ):
+        """Inbound is routed by this address: it would receive that number's messages."""
+        body = await _purchase(tenant_client, tenant.kwami_id)
+        channel = body["whatsappChannel"]
+        r = await tenant_client.post(
+            "/channels/whatsapp/configure",
+            json={"channelId": channel["id"], "providerSender": "whatsapp:+15550000000"},
+        )
+        assert r.status_code == 400
+        senders = [row["provider_sender"] for row in fake_supabase.db.rows("kwami_channels")]
+        assert "whatsapp:+15550000000" not in senders
+
     async def test_omitted_fields_keep_their_values(self, tenant_client, tenant, stub_providers):
         body = await _purchase(tenant_client, tenant.kwami_id)
         before = body["whatsappChannel"]
