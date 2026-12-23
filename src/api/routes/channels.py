@@ -328,19 +328,24 @@ async def configure_whatsapp_channel(
     request: ChannelUpdateRequest,
     user: Annotated[AuthUser, Depends(require_auth)],
 ):
-    """Update the status, sender or metadata of a WhatsApp channel.
+    """Update the status or metadata of a WhatsApp channel.
 
     Requires a user JWT and a channel the caller owns. Metadata is merged into the existing metadata.
-    Responds 400 if the channel is not a WhatsApp channel."""
+    Responds 400 if the channel is not a WhatsApp channel, or for a sender other than its own number."""
     channel = await get_channel(user.id, request.channel_id)
     if channel["kind"] != "whatsapp":
         raise HTTPException(status_code=400, detail="Channel is not a WhatsApp sender")
+    # Inbound messages are routed by this address, whoever's channel carries it: another
+    # number here would receive that number's messages, and send as it.
+    sender = f"whatsapp:{channel['phone_number']}"
+    if request.provider_sender and request.provider_sender != sender:
+        raise HTTPException(status_code=400, detail="The sender must be this channel's number")
     updated = await update_channel(
         channel["id"],
         user_id=user.id,
         updates={
             "status": request.status or channel["status"],
-            "provider_sender": request.provider_sender or channel.get("provider_sender"),
+            "provider_sender": sender,
             "metadata": {**(channel.get("metadata") or {}), **(request.metadata or {})},
         },
     )
