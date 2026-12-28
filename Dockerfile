@@ -11,7 +11,7 @@
 # previously resolve different base layers -- exactly what a version number is supposed to rule
 # out, and the reason `uv` below was already pinned. Refresh deliberately, with the tag alongside
 # so a human can read which release it is.
-FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS builder
+FROM python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS builder
 
 # Pinned, not `:latest`, for the same reason as the base image.
 COPY --from=ghcr.io/astral-sh/uv:0.12.16 /uv /usr/local/bin/uv
@@ -25,7 +25,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 
-FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS runtime
+FROM python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS runtime
 
 # curl is here for HEALTHCHECK below. It was previously installed and never used.
 RUN apt-get update && apt-get install -y --no-install-recommends \
